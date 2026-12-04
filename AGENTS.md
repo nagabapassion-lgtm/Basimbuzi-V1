@@ -28,7 +28,7 @@ their GitHub Desktop clone, commit, push — Vercel deploys automatically.
 | Backend | Serverless functions on Vercel | source `lib/backend/`, **deployed artifact `api/router.js` (committed!)** |
 | Database | Supabase (Postgres + Auth) | project ref `oyuzefarbssrezozenhd` → `https://oyuzefarbssrezozenhd.supabase.co` |
 | Hosting | Vercel, Hobby plan | `https://basimbuziv1.vercel.app` |
-| Email | Brevo (transactional, API v3) — **integrated 2026-12-05, feature-flagged** | With `BREVO_API_KEY` set: OTP codes + receipt emails are sent for real. Without it: OTP codes are shown on screen (`devCode`) — deleting the key rolls the feature back |
+| Email | Brevo (transactional, API v3) — **integrated 2026-12-05, feature-flagged** | With `BREVO_API_KEY` set: OTP codes + receipt emails are sent for real. Without it: OTP codes are shown on screen (`devCode`) — deleting the key rolls the feature back. **From address is rewritten by Brevo** to `…@<id>.brevosend.com` (free-mail senders cannot carry SPF/DKIM); display name "SC Basimbuzi" + Reply-To stay ours. Templates live in `lib/backend/email.ts`: **table layout + inline styles only**, colours from the club crest (navy `#1e3a8a`, gold `#f59e0b`) + app accent blue `#2563eb`. **The club is BLUE, not green.** |
 | Legacy | Google Apps Script backend | replaced by Supabase; ALL GAS code/UI removed from the repo 2026-12-05 (docs keep historical mentions; the `coveredGasReceipts` wire field stays, always `[]`) |
 
 **The build:** `npm run build` bundles `lib/backend/vercel-entry.ts` (+ all of
@@ -81,6 +81,15 @@ them. The Brevo key is the feature flag: no key → pre-Brevo behaviour.
 8. **RLS:** the backend uses service_role which bypasses RLS. Manual RLS
    policies for `authenticated` in the dashboard are harmless but useless for
    the backend.
+9. **A push is not a deploy — verify production actually changed.** On
+   2026-12-05 a push to `main` created NO Vercel deployment (the Git⇄Vercel
+   hook did not fire for that one push). Deployments looked green because the
+   *Current* one was simply an older commit. After every push, confirm the
+   **Source** commit of the Current deployment equals `git rev-parse HEAD`,
+   and check something only the new code returns (a new `checks.*` field on
+   `/api/health`, or the `assets/index-*.js` hash against a fresh local
+   build). The next push triggered normally — so re-pushing is the first fix
+   to try.
 
 ## 4. Current state (verified 2026-12-03)
 
@@ -99,6 +108,12 @@ them. The Brevo key is the feature flag: no key → pre-Brevo behaviour.
 - Receipt numbering: Postgres function `next_receipt_number(scope)`;
   `receipt_counters` now `SB-2026 → 66` (next receipt `SB-2026-00067`) and
   `EXP-2026 → 7` (next voucher `EXP-2026-00008`).
+- **2026-12-05: live count is 378**, consistent with `SB-2026-00067` (UGX
+  1,000, payer Nagaba Passion, Mobile Money, 2026-12-04 21:54 UTC), created
+  by the owner while testing receipt emails. Not yet confirmed as test or
+  real. If it is deleted, every figure above stands unchanged; if it is a real
+  contribution, add UGX 1,000 to inflow and net. The next receipt number is
+  `SB-2026-00068` either way.
 
 **Members:** 276. Sum of `total_contributed` = UGX 9,041,000 — reconciles
 exactly with the transactions INFLOW sum (verified 2026-12-03). Members
@@ -185,6 +200,36 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 ```
 
 ## 7. Session Log
+
+### 2026-12-05 (c) — Email templates redesigned in club colours
+- Did: rewrote the templates in `lib/backend/email.ts` (presentation only —
+  send logic, exported names and handler wiring are unchanged). Table layout
+  with inline styles only; navy→blue header with the crest
+  (`https://basimbuziv1.vercel.app/logo.png`) in a white badge, gold divider,
+  PAID / RECORDED pill, amount callout, right-aligned detail rows. Exported
+  `buildOtpEmailHtml/Text` and `buildReceiptEmailHtml/Text` so templates can
+  be rendered without sending. Also fixed a pre-existing quirk: the plain-text
+  fallback now uses raw values, so an "&" in a purpose is no longer printed
+  as `&amp;`. Rebuilt `api/router.js`.
+- Why: owner feedback — the first templates were green and "really ugly";
+  the club is blue.
+- Verified: `npx tsc --noEmit` clean; `npm test` 31/31;
+  `node scripts/test-generated-router.js` 9/9; all three templates rendered in
+  a browser from the built module with dummy data; 8/8 output assertions
+  (hostile payer name and OTP code escaped in HTML, clean text, no old green,
+  ~6 kb per email). NOT yet verified by the agent in a real inbox.
+- Deploy: agent committed and pushed to `main` after the owner said
+  "continue" on the previews. Owner sees it by requesting a sign-in code or
+  pressing Resend on a receipt.
+- Next: (1) Sender From address — Brevo rewrites free-mail senders to
+  `…@<id>.brevosend.com`; no code fix exists without a domain the club owns.
+  Options given to the owner: keep as is (free), switch to Gmail SMTP with an
+  app password (free, real address, new failure modes, needs 2-step
+  verification), or buy a domain later (~US$10–15/yr, zero code changes).
+  (2) Unresolved: Gmail shows an "Unsubscribe" link on these emails — not
+  verified what Brevo does if it is clicked on a sign-in code.
+  (3) `SB-2026-00067` (UGX 1,000) is still in the ledger — owner to delete if
+  it was the email test, or confirm it is real.
 
 ### 2026-12-05 (b) — Full repo + production audit (no code/DB changes)
 - Did: audited everything at owner's request. Git: local == origin/main

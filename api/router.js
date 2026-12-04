@@ -340,42 +340,140 @@ var isBrevoEnabled = () => Boolean(env.BREVO_API_KEY);
 var brevoStatus = () => isBrevoEnabled() ? "configured" : "not_configured";
 var esc = (value) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 var formatUgx = (amount) => `UGX ${Number(amount || 0).toLocaleString("en-US")}`;
-var CLUB_GREEN = "#15803d";
-var CLUB_GREEN_DARK = "#14532d";
-var pageWrap = (heading, bodyHtml) => `
+var APP_URL = "https://basimbuziv1.vercel.app";
+var LOGO_URL = `${APP_URL}/logo.png`;
+var BRAND_NAVY = "#1e3a8a";
+var BRAND_BLUE = "#2563eb";
+var BRAND_BLUE_DARK = "#1d4ed8";
+var BRAND_TINT = "#eff6ff";
+var BRAND_SOFT = "#dbeafe";
+var GOLD = "#f59e0b";
+var INK = "#0f172a";
+var MUTED = "#64748b";
+var HAIRLINE = "#e2e8f0";
+var pageWrap = (bodyHtml) => `
 <!DOCTYPE html>
 <html>
-  <body style="margin:0; padding:24px; background-color:#f8fafc; font-family:Arial,Helvetica,sans-serif; color:#0f172a;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px; margin:0 auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; overflow:hidden;">
+  <body style="margin:0; padding:24px; background-color:#f1f5f9; font-family:Arial,Helvetica,sans-serif; color:${INK};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px; margin:0 auto; background:#ffffff; border:1px solid ${HAIRLINE}; border-radius:12px; overflow:hidden;">
       <tr>
-        <td style="background:${CLUB_GREEN}; padding:20px 28px;">
-          <div style="font-size:20px; font-weight:bold; color:#ffffff;">SC Basimbuzi</div>
-          <div style="font-size:12px; color:#bbf7d0; margin-top:2px;">Official Receipt &amp; Finance System</div>
+        <td style="background-color:${BRAND_NAVY}; background-image:linear-gradient(135deg, ${BRAND_NAVY} 0%, ${BRAND_BLUE} 100%); padding:20px 28px;">
+          <table role="presentation" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="background:#ffffff; border-radius:10px; padding:6px;">
+                <img src="${LOGO_URL}" width="52" height="52" alt="SC Basimbuzi crest" style="display:block; border-radius:6px;" />
+              </td>
+              <td style="padding-left:14px;">
+                <div style="font-size:20px; font-weight:bold; color:#ffffff; letter-spacing:1px;">SC BASIMBUZI</div>
+                <div style="font-size:11px; color:#bfdbfe; margin-top:3px;">Official Receipt &amp; Finance System</div>
+              </td>
+            </tr>
+          </table>
         </td>
       </tr>
       <tr>
-        <td style="padding:28px;">
-          <div style="font-size:16px; font-weight:bold; color:${CLUB_GREEN_DARK}; margin-bottom:14px;">${heading}</div>
+        <td style="background:${GOLD}; font-size:0; line-height:3px; height:3px;">&nbsp;</td>
+      </tr>
+      <tr>
+        <td style="padding:26px 28px;">
           ${bodyHtml}
         </td>
       </tr>
       <tr>
-        <td style="background:#f1f5f9; padding:14px 28px; font-size:11px; color:#64748b; line-height:1.5;">
+        <td style="background:#f8fafc; padding:14px 28px; border-top:1px solid ${HAIRLINE}; font-size:11px; color:${MUTED}; line-height:1.6;">
           This is an automated message from the SC Basimbuzi receipt system
-          (basimbuziv1.vercel.app). If you were not expecting it, please ignore it
-          and contact the club. Replies reach the club at sc.basimbuzi@gmail.com.
+          (<a href="${APP_URL}" style="color:${BRAND_BLUE}; text-decoration:none;">basimbuziv1.vercel.app</a>).
+          If you were not expecting it, please ignore it and contact the club.
+          Replies reach the club at sc.basimbuzi@gmail.com.
         </td>
       </tr>
     </table>
   </body>
 </html>`.trim();
+var titleRow = (title, pill) => `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:18px;">
+    <tr>
+      <td style="font-size:16px; font-weight:bold; color:${BRAND_NAVY};">${esc(title)}</td>
+      <td align="right">${pill ? `<span style="display:inline-block; font-size:11px; font-weight:bold; letter-spacing:1px; color:${pill.color}; background:${pill.bg}; border-radius:999px; padding:5px 12px;">${esc(pill.label)}</span>` : ""}</td>
+    </tr>
+  </table>`;
 var infoTable = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${rows.map(
   ([label, value]) => `
       <tr>
-        <td style="padding:7px 0; font-size:12px; color:#64748b; width:40%;">${esc(label)}</td>
-        <td style="padding:7px 0; font-size:13px; font-weight:bold; color:#0f172a;">${value}</td>
+        <td style="padding:9px 0; border-bottom:1px solid #f1f5f9; font-size:10px; font-weight:bold; letter-spacing:1px; text-transform:uppercase; color:${MUTED}; width:42%;">${esc(label)}</td>
+        <td style="padding:9px 0; border-bottom:1px solid #f1f5f9; font-size:13px; font-weight:bold; color:${INK}; text-align:right;">${esc(value)}</td>
       </tr>`
 ).join("")}</table>`;
+var amountBox = (label, amount) => `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND_TINT}; border-radius:10px; margin-bottom:20px;">
+    <tr>
+      <td style="padding:14px 18px;">
+        <div style="font-size:10px; font-weight:bold; letter-spacing:1px; text-transform:uppercase; color:${MUTED}; margin-bottom:4px;">${esc(label)}</div>
+        <div style="font-size:26px; font-weight:bold; color:${BRAND_NAVY};">${amount}</div>
+      </td>
+    </tr>
+  </table>`;
+var receiptRows = (tx) => {
+  const raw = (value) => String(value ?? "");
+  const isOutflow = String(tx.type || "INFLOW").toUpperCase() === "OUTFLOW";
+  const rows = [
+    [isOutflow ? "Voucher number" : "Receipt number", raw(tx.receiptNumber)],
+    [isOutflow ? "Payee" : "Payer", raw(tx.payerName)],
+    ["Date", raw(`${tx.date} ${tx.time || ""}`.trim())],
+    ["Category / Purpose", raw(tx.paymentPurpose || tx.category || "\u2014")],
+    ["Payment method", raw(tx.paymentMethod || "\u2014")]
+  ];
+  if (tx.paymentReference) rows.push(["Reference", raw(tx.paymentReference)]);
+  if (tx.approvedBy) rows.push(["Approved by", raw(tx.approvedBy)]);
+  rows.push(["Issued by", raw(tx.generatedBy || "SC Basimbuzi")]);
+  return rows;
+};
+var receiptNote = (isOutflow) => isOutflow ? "This is a record of an expense paid out by the club. It was saved in the club ledger at the moment of recording." : "This payment has been recorded in the club ledger. Keep this email as your proof of payment.";
+var buildOtpEmailHtml = (code, purpose) => {
+  const isMember = purpose === "MEMBER_LOGIN";
+  const title = isMember ? "Your member sign-in code" : "Your staff sign-in code";
+  return pageWrap(`
+    ${titleRow(title)}
+    <p style="font-size:14px; line-height:1.6; margin:0 0 18px; color:${INK};">
+      Use the 6-digit code below to sign in. It expires in <b>10 minutes</b> and can be used once.
+    </p>
+    <div style="font-size:36px; font-weight:bold; letter-spacing:10px; color:${BRAND_NAVY}; background:${BRAND_TINT}; border:2px solid ${BRAND_BLUE}; border-radius:12px; text-align:center; padding:20px 0; margin-bottom:14px;">${esc(code)}</div>
+    <div style="margin-bottom:18px;">
+      <span style="display:inline-block; font-size:11px; font-weight:bold; color:${BRAND_BLUE_DARK}; background:${BRAND_SOFT}; border-radius:999px; padding:4px 12px; margin-right:6px;">Expires in 10 minutes</span>
+      <span style="display:inline-block; font-size:11px; font-weight:bold; color:${BRAND_BLUE_DARK}; background:${BRAND_SOFT}; border-radius:999px; padding:4px 12px;">One-time use</span>
+    </div>
+    <p style="font-size:12px; color:${MUTED}; line-height:1.6; margin:0;">
+      Never share this code. The club will never call or message you asking for it.
+    </p>`);
+};
+var buildOtpEmailText = (code) => [
+  "SC Basimbuzi \u2014 sign-in code",
+  "",
+  `Your 6-digit code is: ${code}`,
+  "It expires in 10 minutes and can be used once.",
+  "Never share this code."
+].join("\n");
+var buildReceiptEmailHtml = (tx) => {
+  const isOutflow = String(tx.type || "INFLOW").toUpperCase() === "OUTFLOW";
+  const title = isOutflow ? "Expense voucher recorded" : "Official receipt";
+  const pill = isOutflow ? { label: "RECORDED", bg: "#fef3c7", color: "#b45309" } : { label: "PAID", bg: BRAND_SOFT, color: BRAND_BLUE_DARK };
+  return pageWrap(`
+    ${titleRow(title, pill)}
+    ${amountBox(isOutflow ? "Amount paid out" : "Amount received", formatUgx(tx.amount))}
+    ${infoTable(receiptRows(tx))}
+    <p style="font-size:12px; color:${MUTED}; line-height:1.6; margin:18px 0 0;">${receiptNote(isOutflow)}</p>
+    <p style="font-size:12px; color:${MUTED}; line-height:1.6; margin:10px 0 0;">${isOutflow ? "Questions about this voucher? Simply reply to this email \u2014 it reaches the club treasurer." : `Thank you for supporting <b style="color:${BRAND_NAVY};">SC Basimbuzi</b> \u2014 your contribution keeps the team running.`}</p>`);
+};
+var buildReceiptEmailText = (tx) => {
+  const isOutflow = String(tx.type || "INFLOW").toUpperCase() === "OUTFLOW";
+  const title = isOutflow ? `Voucher ${tx.receiptNumber}` : `Receipt ${tx.receiptNumber}`;
+  return [
+    title,
+    ...receiptRows(tx).map(([label, value]) => `${label}: ${value}`),
+    "",
+    receiptNote(isOutflow)
+  ].join("\n");
+};
 var sendBrevoEmail = async (opts) => {
   const apiKey = env.BREVO_API_KEY;
   if (!apiKey) {
@@ -428,62 +526,22 @@ var sendBrevoEmail = async (opts) => {
 };
 var sendOtpEmail = async (email, code, purpose) => {
   const isMember = purpose === "MEMBER_LOGIN";
-  const heading = isMember ? "Your member sign-in code" : "Your staff sign-in code";
-  const bodyHtml = `
-    <p style="font-size:14px; line-height:1.6; margin:0 0 16px;">
-      Use the 6-digit code below to sign in. It expires in 10 minutes and can be used once.
-    </p>
-    <div style="font-size:34px; font-weight:bold; letter-spacing:8px; color:${CLUB_GREEN_DARK}; background:#f0fdf4; border:1px dashed ${CLUB_GREEN}; border-radius:10px; text-align:center; padding:18px 0; margin-bottom:16px;">${esc(code)}</div>
-    <p style="font-size:12px; color:#64748b; line-height:1.6; margin:0;">
-      Never share this code. The club will never call or message you asking for it.
-    </p>`;
   return sendBrevoEmail({
     to: email,
     subject: `Your SC Basimbuzi sign-in code: ${code}`,
-    html: pageWrap(heading, bodyHtml),
-    text: [
-      "SC Basimbuzi \u2014 sign-in code",
-      "",
-      `Your 6-digit code is: ${code}`,
-      "It expires in 10 minutes and can be used once.",
-      "Never share this code."
-    ].join("\n"),
+    html: buildOtpEmailHtml(code, purpose),
+    text: buildOtpEmailText(code),
     tags: [isMember ? "member_otp" : "staff_otp"]
   });
 };
 var sendReceiptEmail = async (tx) => {
   const isOutflow = String(tx.type || "INFLOW").toUpperCase() === "OUTFLOW";
-  const heading = isOutflow ? "Expense voucher recorded" : "Your official receipt";
-  const title = isOutflow ? `Voucher ${tx.receiptNumber}` : `Receipt ${tx.receiptNumber}`;
-  const rows = [
-    [isOutflow ? "Voucher number" : "Receipt number", esc(tx.receiptNumber)],
-    [isOutflow ? "Payee" : "Payer", esc(tx.payerName)],
-    ["Amount", formatUgx(tx.amount)],
-    ["Date", esc(`${tx.date} ${tx.time || ""}`.trim())],
-    ["Category / Purpose", esc(tx.paymentPurpose || tx.category || "\u2014")],
-    ["Payment method", esc(tx.paymentMethod || "\u2014")]
-  ];
-  if (tx.paymentReference) rows.push(["Reference", esc(tx.paymentReference)]);
-  if (tx.approvedBy) rows.push(["Approved by", esc(tx.approvedBy)]);
-  rows.push(["Issued by", esc(tx.generatedBy || "SC Basimbuzi")]);
-  const note = isOutflow ? "This is a record of an expense paid out by the club. It was saved in the club ledger at the moment of recording." : "This payment has been recorded in the club ledger. Keep this email as your proof of payment.";
-  const bodyHtml = `
-    <p style="font-size:14px; line-height:1.6; margin:0 0 16px;">${note}</p>
-    ${infoTable(rows)}
-    <p style="font-size:12px; color:#64748b; line-height:1.6; margin:16px 0 0;">
-      Thank you for supporting SC Basimbuzi.
-    </p>`;
   return sendBrevoEmail({
     to: tx.email,
     toName: tx.payerName,
     subject: isOutflow ? `SC Basimbuzi expense voucher ${tx.receiptNumber} \u2014 ${formatUgx(tx.amount)}` : `SC Basimbuzi receipt ${tx.receiptNumber} \u2014 ${formatUgx(tx.amount)}`,
-    html: pageWrap(heading, bodyHtml),
-    text: [
-      title,
-      ...rows.map(([label, value]) => `${label}: ${value.replace(/<[^>]+>/g, "")}`),
-      "",
-      note
-    ].join("\n"),
+    html: buildReceiptEmailHtml(tx),
+    text: buildReceiptEmailText(tx),
     tags: [isOutflow ? "expense_voucher" : "receipt"]
   });
 };
