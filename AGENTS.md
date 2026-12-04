@@ -186,6 +186,44 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-05 (b) — Full repo + production audit (no code/DB changes)
+- Did: audited everything at owner's request. Git: local == origin/main
+  (0e17922), clean tree. Rebuilt `api/router.js` from source — byte-identical
+  to the committed bundle (no drift); `scripts/test-generated-router.js` 9/9;
+  `npx tsc --noEmit` clean; `npm test` 31/31. Secret scan: no `.env` tracked,
+  no real Supabase keys (MIGRATION_GUIDE.md has placeholders only), no Brevo
+  `xkeysib-` key anywhere; `signInWithPassword` confined to
+  `getAuthVerifier()`; `data/*.json` emptied as documented (users.json
+  passwords empty).
+- Why: owner asked "go through the project repo and check if everything is
+  alright".
+- Verified: found TWO live issues. (1) The 0e17922 push (GitHub pushed_at
+  20:46 UTC) had NOT reached production after 23+ min: `/api/health` has no
+  `checks.brevo` field (misc.ts adds it) and the deployed frontend asset
+  (`index-wKSluMxG.js`) does not match a fresh local build
+  (`index-CN1JPZ6o.js`) → the Vercel build for 0e17922 is failed/stuck, or
+  the GitHub⇄Vercel hook did not fire. Owner must check Vercel → Deployments.
+  (2) The GitHub repo is PUBLIC (GitHub API `"private": false`) — code,
+  staff emails and financial figures are world-readable; no secrets leaked,
+  but it should be made Private.
+- Deploy: nothing shipped by the agent. Diagnosis refined with the owner's
+  Vercel screenshots: the newest production deployment was still commit
+  a8498a5 ("Refactor backend…") — 0e17922 NEVER created a deployment, so the
+  GitHub⇄Vercel hook did not fire for that push (no build errors anywhere;
+  the owner had also manually Redeployed a8498a5 ~21:06 UTC, which rebuilt
+  the old commit and masked the problem). Owner fix path: Vercel → Settings
+  → Git → reconnect `nagabapassion-lgtm/Basimbuzi-V1`; GitHub → Settings →
+  Applications → Vercel → verify repo access. THIS COMMIT is the pipeline
+  test: it ships 0e17922's Brevo code + this log entry, so if production
+  health then shows `checks.brevo`, both the pipeline and the Brevo code are
+  live. Owner still must add the 3 `BREVO_*` env vars (Production only) and
+  optionally set the repo to Private.
+- Next: confirm this push creates a deployment and health shows
+  `checks.brevo` (value `configured` = env vars set), then Phase D email
+  verification (OTP email, test receipt, resend); until then use password
+  login (the old build never sends or displays OTP codes); rotate Supabase
+  keys pasted into chat (standing item since 2026-11-26).
+
 ### 2026-12-05 — Brevo email integration + Apps Script code removal
 - Did:
   - NEW `lib/backend/email.ts`: Brevo API v3 client (direct `fetch`, 10s
