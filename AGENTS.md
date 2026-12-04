@@ -218,11 +218,15 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
   health then shows `checks.brevo`, both the pipeline and the Brevo code are
   live. Owner still must add the 3 `BREVO_*` env vars (Production only) and
   optionally set the repo to Private.
-- Next: confirm this push creates a deployment and health shows
-  `checks.brevo` (value `configured` = env vars set), then Phase D email
-  verification (OTP email, test receipt, resend); until then use password
-  login (the old build never sends or displays OTP codes); rotate Supabase
-  keys pasted into chat (standing item since 2026-11-26).
+- Next: RESOLVED same hour — this push created a deployment that went live
+  ~110s later (21:37:55 UTC); health now shows `"brevo": "configured"` and
+  the frontend hash matches a fresh local build, so the Git⇄Vercel pipeline
+  and the Brevo integration are both confirmed working (owner had already
+  added the BREVO_* env vars). Remaining: Phase D email verification (real
+  OTP email to all 4 staff inboxes + mark Not-spam, test receipt with
+  email_status=SENT then delete it, resend button, confirm setup tab gone);
+  make the GitHub repo Private; rotate Supabase keys pasted into chat
+  (standing item since 2026-11-26).
 
 ### 2026-12-05 — Brevo email integration + Apps Script code removal
 - Did:
