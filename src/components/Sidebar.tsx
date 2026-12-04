@@ -14,7 +14,6 @@ import {
   CloudOff, 
   LogOut, 
   X, 
-  Code2, 
   Sun, 
   Moon,
   Globe,
@@ -76,8 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onOpenPublicS
     { tab: 'website', label: 'Club News & Website', icon: Globe, websiteOnly: true },
     { tab: 'users', label: 'Administrators', icon: Users, ownerOnly: true },
     { tab: 'audit', label: 'Audit Logs', icon: History, ownerOnly: true },
-    { tab: 'settings', label: 'Settings & Appearance', icon: SettingsIcon, ownerOnly: true },
-    { tab: 'setup', label: 'Apps Script Backend', icon: Code2, settingsOnly: true }
+    { tab: 'settings', label: 'Settings & Appearance', icon: SettingsIcon, ownerOnly: true }
   ];
 
   return (
@@ -133,37 +131,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onOpenPublicS
         {/* Live Backend Connection Indicator */}
         <div className="px-5 py-2.5 bg-slate-950/60 border-b border-white/5 flex items-center justify-between text-xs">
           <div className="flex items-center gap-2">
-            {isLiveBackend ? (
-              <>
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-xs shadow-emerald-400/50" />
-                <span className="text-slate-300 font-medium flex items-center gap-1">
-                  <CloudCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  Live Sheets Connected
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                <span className="text-slate-300 font-medium flex items-center gap-1">
-                  <CloudOff className="w-3.5 h-3.5 text-amber-400" />
-                  Sandbox Storage
-                </span>
-              </>
-            )}
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-xs shadow-emerald-400/50" />
+            <span className="text-slate-300 font-medium flex items-center gap-1">
+              <CloudCheck className="w-3.5 h-3.5 text-emerald-400" />
+              Live Database Connected
+            </span>
           </div>
-          
-          {(isOwner || (userPermissions.canEditSettings && currentUser?.role !== 'ISSUER')) && (
-            <a
-              href="#/setup"
-              onClick={(e) => {
-                e.preventDefault();
-                handleNavClick('setup');
-              }}
-              className="text-[11px] text-blue-400 hover:text-blue-300 font-semibold underline cursor-pointer"
-            >
-              {isLiveBackend ? 'Config' : 'Connect'}
-            </a>
-          )}
         </div>
 
         {/* Navigation Items - Clean high-performance tabs */}

@@ -483,10 +483,10 @@ export const TransactionsView: React.FC = () => {
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold text-xs text-amber-900 dark:text-amber-100">
-                Google Apps Script URL Fetch / Daily Quota Limit Encountered
+                Temporary Connection Issue — Serving Cached Transactions
               </p>
               <p className="mt-0.5 text-slate-600 dark:text-slate-300">
-                Google's web app request quota was reached. To ensure uninterrupted operation, your system is serving local cached transactions. You can continue issuing receipts normally.
+                The central database could not be reached on the latest attempt. Your system is serving locally cached transactions. You can continue issuing receipts normally.
               </p>
             </div>
           </div>

@@ -15,6 +15,7 @@ export const getSettingsHandler = async (ctx: HandlerCtx): Promise<HandlerResult
   }
 };
 
+
 // POST /api/settings {settings}
 export const saveSettingsHandler = async (ctx: HandlerCtx): Promise<HandlerResult> => {
   try {
@@ -45,19 +46,4 @@ export const saveSettingsHandler = async (ctx: HandlerCtx): Promise<HandlerResul
   } catch (err) {
     return errorResult(err);
   }
-};
-
-// GET /api/config — legacy keep-alive, no auth
-export const getConfig = async (_ctx: HandlerCtx): Promise<HandlerResult> => {
-  return ok({ success: true, data: { gasUrl: '' } });
-};
-
-// POST /api/config — legacy no-op
-export const postConfig = async (_ctx: HandlerCtx): Promise<HandlerResult> => {
-  return ok({ success: true });
-};
-
-// POST /api/gas/invalidate-cache — legacy no-op (cache lives in Postgres now)
-export const invalidateCache = async (_ctx: HandlerCtx): Promise<HandlerResult> => {
-  return ok({ success: true });
 };

@@ -20,7 +20,6 @@ import { WebsiteCmsView } from './views/WebsiteCmsView';
 import { UserManagementView } from './views/UserManagementView';
 import { SettingsView } from './views/SettingsView';
 import { AuditLogsView } from './views/AuditLogsView';
-import { SetupGuideView } from './views/SetupGuideView';
 
 import { Loader2 } from 'lucide-react';
 
@@ -165,11 +164,6 @@ const MainLayout: React.FC = () => {
         return <SettingsView />;
       case 'audit':
         return <AuditLogsView />;
-      case 'setup':
-        if (currentUser?.role === 'ISSUER' || (currentUser?.role !== 'OWNER' && !userPermissions.canEditSettings)) {
-          return <AccessDenied />;
-        }
-        return <SetupGuideView />;
       default:
         return <DashboardView />;
     }

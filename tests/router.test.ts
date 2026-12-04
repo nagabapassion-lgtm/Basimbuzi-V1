@@ -45,8 +45,7 @@ test('static routes resolve without params', () => {
     'public-inquiries',
     'settings',
     'audit',
-    'export/ledger.csv',
-    'gas/invalidate-cache'
+    'export/ledger.csv'
   ];
   for (const p of staticPaths) {
     const m = matchRoute(seg(p));

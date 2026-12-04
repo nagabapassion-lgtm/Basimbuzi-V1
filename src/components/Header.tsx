@@ -41,7 +41,6 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onOpenPublicSit
       case 'users': return 'Administrator Management';
       case 'audit': return 'Security & Audit Logs';
       case 'settings': return 'System Settings & Appearance';
-      case 'setup': return 'Google Apps Script Setup';
       default: return null;
     }
   };

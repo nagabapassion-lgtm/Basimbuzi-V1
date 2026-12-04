@@ -48,10 +48,7 @@ export const UserManagementView: React.FC = () => {
     updateUserStatus, 
     removeUser,
     syncAllUsers,
-    isLiveBackend,
-    gasUrl,
-    setGasUrl,
-    setActiveTab
+    isLiveBackend
   } = useApp();
 
   // Diagnostic modal state
@@ -389,30 +386,12 @@ export const UserManagementView: React.FC = () => {
       </div>
 
       {/* Backend Status Notification */}
-      {!isLiveBackend ? (
-        <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-900 dark:text-amber-200">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div className="text-xs leading-relaxed">
-              <span className="font-bold">Google Sheets Backend Not Connected on this Device: </span>
-              Staff members you add here are saved in the shared system database. To enable 6-digit email sign-in codes and 2-way Google Sheets synchronization, configure your Google Apps Script Web App URL.
-            </div>
-          </div>
-          <button
-            onClick={() => setActiveTab('settings')}
-            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl shrink-0 cursor-pointer shadow-xs transition"
-          >
-            Configure in Settings
-          </button>
+      <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40 px-4 py-2.5 rounded-xl flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300">
+        <div className="flex items-center gap-2">
+          <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span>Staff members you add here are saved in the shared system database.</span>
         </div>
-      ) : (
-        <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40 px-4 py-2.5 rounded-xl flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300">
-          <div className="flex items-center gap-2">
-            <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>Google Sheets Live Backend is connected. All added staff members sync with your Google Sheet.</span>
-          </div>
-        </div>
-      )}
+      </div>
 
       {/* Overview Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

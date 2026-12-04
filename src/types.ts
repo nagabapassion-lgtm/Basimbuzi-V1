@@ -231,8 +231,7 @@ export type ActiveTab =
   | 'users'
   | 'sync'
   | 'settings'
-  | 'audit'
-  | 'setup';
+  | 'audit';
 
 export type NewsCategory = 'Match Report' | 'Club Notice' | 'Community' | 'Academy' | 'Transfer';
 

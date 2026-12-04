@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { getDb } from '../db';
 import { requireStaff } from '../auth';
+import { describeEmailFailure, isBrevoEnabled, sendReceiptEmail } from '../email';
 import {
   getSettings,
   isPlaceholderMemberEmail,
@@ -20,6 +21,9 @@ const canIssue = (user: StaffUser): boolean =>
 
 const canDelete = (user: StaffUser): boolean =>
   user.role === 'OWNER' || user.permissions.canDeleteTransactions;
+
+const isOutflowLabel = (type: string): string =>
+  type === 'OUTFLOW' ? 'Expense voucher' : 'Receipt';
 
 const fetchAllTxRows = async () => {
   const { data, error } = await getDb()
@@ -141,6 +145,50 @@ export const createTransaction = async (ctx: HandlerCtx): Promise<HandlerResult>
           : `${user.name} generated receipt ${tx.receiptNumber} for ${tx.payerName} (${tx.amount.toLocaleString()} UGX).`
     });
 
+    // Best-effort receipt email — runs AFTER the money record is saved, and a
+    // failure here NEVER blocks or invalidates the receipt. sanitizeIncomingTx
+    // already stripped staff/placeholder emails, so a non-empty tx.email is a
+    // real recipient.
+    if (tx.email && isBrevoEnabled()) {
+      const sent = await sendReceiptEmail(tx);
+      if (sent.status === 'error') {
+        const status = sent.reason === 'QUOTA' ? 'QUOTA_EXCEEDED' : 'FAILED';
+        const { error: statusErr } = await getDb()
+          .from('transactions')
+          .update({ email_status: status })
+          .eq('receipt_number', tx.receiptNumber);
+        if (statusErr) {
+          console.error(`email_status update failed for ${tx.receiptNumber}: ${statusErr.message}`);
+        }
+        tx.emailStatus = status;
+        await logAudit({
+          user: user.name,
+          userEmail: user.email,
+          action: 'EMAIL_FAILED',
+          receiptNumber: tx.receiptNumber,
+          transactionId: tx.transactionId,
+          description: `${isOutflowLabel(type)} ${tx.receiptNumber} email to ${tx.email} failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
+        });
+      } else {
+        const { error: statusErr } = await getDb()
+          .from('transactions')
+          .update({ email_status: 'SENT' })
+          .eq('receipt_number', tx.receiptNumber);
+        if (statusErr) {
+          console.error(`email_status update failed for ${tx.receiptNumber}: ${statusErr.message}`);
+        }
+        tx.emailStatus = 'SENT';
+        await logAudit({
+          user: user.name,
+          userEmail: user.email,
+          action: 'EMAIL_SENT',
+          receiptNumber: tx.receiptNumber,
+          transactionId: tx.transactionId,
+          description: `${isOutflowLabel(type)} ${tx.receiptNumber} emailed to ${tx.email}.`
+        });
+      }
+    }
+
     return ok({
       success: true,
       data: tx,
@@ -223,9 +271,37 @@ export const resendReceipt = async (ctx: HandlerCtx): Promise<HandlerResult> => 
       });
     }
 
+    // Pre-Brevo behaviour kept for rollback safety: without an email provider
+    // there is nothing to send, so preserve the historical queued placeholder.
+    if (!isBrevoEnabled()) {
+      const { data: updated, error: updateErr } = await getDb()
+        .from('transactions')
+        .update({ email_status: 'PENDING' })
+        .eq('receipt_number', receipt)
+        .select()
+        .single();
+      if (updateErr) throw new Error(updateErr.message);
+
+      await logAudit({
+        user: user.name,
+        userEmail: user.email,
+        action: 'RESEND_RECEIPT',
+        receiptNumber: receipt,
+        description: `${user.name} queued email re-delivery for receipt ${receipt}.`
+      });
+
+      return ok({
+        success: true,
+        data: mapTxRow(updated),
+        message: `Email delivery is queued — Brevo integration pending. Receipt ${receipt} is ready to share on WhatsApp.`
+      });
+    }
+
+    const sent = await sendReceiptEmail(tx);
+    const status = sent.status === 'ok' ? 'SENT' : sent.reason === 'QUOTA' ? 'QUOTA_EXCEEDED' : 'FAILED';
     const { data: updated, error: updateErr } = await getDb()
       .from('transactions')
-      .update({ email_status: 'PENDING' })
+      .update({ email_status: status })
       .eq('receipt_number', receipt)
       .select()
       .single();
@@ -234,15 +310,27 @@ export const resendReceipt = async (ctx: HandlerCtx): Promise<HandlerResult> => 
     await logAudit({
       user: user.name,
       userEmail: user.email,
-      action: 'RESEND_RECEIPT',
+      action: sent.status === 'ok' ? 'EMAIL_SENT' : 'EMAIL_FAILED',
       receiptNumber: receipt,
-      description: `${user.name} queued email re-delivery for receipt ${receipt}.`
+      transactionId: tx.transactionId,
+      description:
+        sent.status === 'ok'
+          ? `${user.name} re-sent the ${tx.receiptNumber} email to ${tx.email}.`
+          : `${user.name} attempted to re-send ${tx.receiptNumber} to ${tx.email} — failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
     });
+
+    if (sent.status === 'error') {
+      return fail(502, {
+        success: false,
+        error: `The email could not be sent (${describeEmailFailure(sent.reason)}). You can try again shortly, or share the receipt on WhatsApp.`,
+        data: mapTxRow(updated)
+      });
+    }
 
     return ok({
       success: true,
       data: mapTxRow(updated),
-      message: `Email delivery is queued — Brevo integration pending. Receipt ${receipt} is ready to share on WhatsApp.`
+      message: `Receipt email sent to ${tx.email}.`
     });
   } catch (err) {
     return errorResult(err);

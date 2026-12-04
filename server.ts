@@ -24,7 +24,7 @@ import {
   resendReceipt
 } from './lib/backend/handlers/transactions';
 import { listUsers, upsertUsers, patchUserStatus, deleteUser, setUserPassword } from './lib/backend/handlers/users';
-import { getSettingsHandler, saveSettingsHandler, getConfig, postConfig, invalidateCache } from './lib/backend/handlers/settings';
+import { getSettingsHandler, saveSettingsHandler } from './lib/backend/handlers/settings';
 import {
   listMembers,
   upsertMember,
@@ -127,12 +127,9 @@ export function createApp(): Express {
   app.delete('/api/users', adapt(deleteUser));
   app.post('/api/users/password', adapt(setUserPassword));
 
-  // --- Settings & legacy keep-alive no-ops ------------------------------------
+  // --- Settings ---------------------------------------------------------------
   app.get('/api/settings', adapt(getSettingsHandler));
   app.post('/api/settings', adapt(saveSettingsHandler));
-  app.get('/api/config', adapt(getConfig));
-  app.post('/api/config', adapt(postConfig));
-  app.post('/api/gas/invalidate-cache', adapt(invalidateCache));
 
   // --- Ledger -----------------------------------------------------------------
   app.get('/api/historical-transactions', adapt(historicalTransactions));

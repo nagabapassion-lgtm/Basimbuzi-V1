@@ -6,7 +6,6 @@ import {
   isValidPhone, 
   isValidAmount, 
   isValidReceiptNumber, 
-  isValidGasUrl,
   resolveSafeMediaUrl
 } from '../src/utils/security';
 import { resolveUserPermissions, getDefaultPermissions, User } from '../src/types';
@@ -63,14 +62,6 @@ describe('Security & Data Validation Tests', () => {
     assert.strictEqual(isValidReceiptNumber('INVALID-NUM'), false);
     assert.strictEqual(isValidReceiptNumber('SB-26-001'), false);
     assert.strictEqual(isValidReceiptNumber('XX-2026-00001', 'SB'), false);
-  });
-
-  test('isValidGasUrl enforces valid Google Apps Script Web App endpoints', () => {
-    assert.strictEqual(isValidGasUrl('https://script.google.com/macros/s/AKfycbytest123456/exec'), true);
-    assert.strictEqual(isValidGasUrl(''), true); // Empty disconnect is valid
-    assert.strictEqual(isValidGasUrl('javascript:alert(1)'), false);
-    assert.strictEqual(isValidGasUrl('https://malicious-site.com/exec'), false);
-    assert.strictEqual(isValidGasUrl('http://insecure-site.com'), false);
   });
 });
 

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { getDb, getAuthVerifier } from '../db';
 import { issueOtp, requireStaff, signToken, verifyOtp, getBearer, verifyToken } from '../auth';
+import { describeEmailFailure, isBrevoEnabled, sendOtpEmail } from '../email';
 import { logAudit, SYSTEM_OWNER_EMAIL } from '../store';
 import { mapUserRow } from '../map';
 import { fail, ok, errorResult } from '../types';
@@ -177,12 +178,41 @@ export const sendOtp = async (ctx: HandlerCtx): Promise<HandlerResult> => {
       description: `OTP sign-in code issued for ${cleanEmail}.`
     });
 
-    // No email provider is connected yet — return the code so the UI can show it.
+    const inboxMessage = `A 6-digit verification code has been sent to ${cleanEmail}. Check your Inbox — if you do not see it within 1 minute, check your Spam or Promotions folder and mark it "Not spam".`;
+
+    // Brevo connected → the code goes to the real inbox; the response carries
+    // NO code so nothing is shown on screen.
+    if (isBrevoEnabled()) {
+      const sent = await sendOtpEmail(cleanEmail, issued.code, 'STAFF_LOGIN');
+      if (sent.status === 'error') {
+        await logAudit({
+          user: String(userRow.name || cleanEmail.split('@')[0]),
+          userEmail: cleanEmail,
+          action: 'EMAIL_FAILED',
+          description: `Staff OTP email to ${cleanEmail} failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
+        });
+        // Staff always have password login as the fallback path.
+        return fail(502, {
+          success: false,
+          error: `The sign-in code could not be emailed right now (${describeEmailFailure(sent.reason)}). Please sign in with your password instead.`
+        });
+      }
+      await logAudit({
+        user: String(userRow.name || cleanEmail.split('@')[0]),
+        userEmail: cleanEmail,
+        action: 'EMAIL_SENT',
+        description: `Staff OTP email sent to ${cleanEmail} (id ${sent.messageId || 'n/a'}).`
+      });
+      return ok({ success: true, data: { email: cleanEmail }, message: inboxMessage });
+    }
+
+    // No email provider configured (pre-Brevo behaviour) — return the code so
+    // the UI can show it on screen.
     return ok({
       success: true,
       data: { email: cleanEmail, code: issued.code },
       devCode: issued.code,
-      message: `A 6-digit verification code has been sent to ${cleanEmail}. Check your Inbox — if you do not see it within 1 minute, check your Spam or Promotions folder and mark it "Not spam".`
+      message: inboxMessage
     });
   } catch (err) {
     return errorResult(err);

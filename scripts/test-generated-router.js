@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+/**
+ * Smoke test for the GENERATED bundle api/router.js — the file Vercel actually
+ * runs (Golden rule #1 in AGENTS.md). Run after every `npm run build`:
+ *
+ *   node scripts/test-generated-router.js   →  9/9 must pass
+ *
+ * Hermetic: no database is contacted. Every probe exercises the real bundled
+ * handler end-to-end (URL parsing, _route rewrite path, routing table, auth
+ * guard, input validation) and asserts the response BEFORE any database call
+ * would happen (unauthenticated 401s, validation 400s, the always-answerable
+ * /api/health, and the 404 fallback).
+ */
+process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'https://example.invalid';
+process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'test-key';
+process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
+
+const path = require('node:path');
+const handler = require(path.join(__dirname, '..', 'api', 'router.js')).default;
+
+if (typeof handler !== 'function') {
+  console.error('FATAL: api/router.js does not export a default function.');
+  process.exit(1);
+}
+
+const makeRes = () => {
+  const res = {
+    statusCode: 0,
+    headers: {},
+    body: undefined,
+    setHeader(k, v) { this.headers[k] = v; },
+    status(code) { this.statusCode = code; return this; },
+    json(b) { this.body = b; return this; },
+    send(b) { this.body = b; return this; }
+  };
+  return res;
+};
+
+const call = async (method, url, body) => {
+  const req = { method, url, headers: { host: 'localhost' }, body };
+  const res = makeRes();
+  await handler(req, res);
+  return res;
+};
+
+const results = [];
+const check = async (name, fn) => {
+  try {
+    await fn();
+    results.push({ name, ok: true });
+    console.log(`  PASS  ${name}`);
+  } catch (err) {
+    results.push({ name, ok: false });
+    console.log(`  FAIL  ${name} — ${err instanceof Error ? err.message : String(err)}`);
+  }
+};
+
+const assert = require('node:assert');
+
+(async () => {
+  console.log('Smoke-testing the generated api/router.js bundle...\n');
+
+  await check('1. GET /api/health answers 200 with a JSON body (never hangs)', async () => {
+    const res = await call('GET', 'https://localhost/api/health');
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.success, true);
+    assert.ok(res.body.timestamp);
+  });
+
+  await check('2. GET via the Vercel rewrite path (…/api/router?_route=health) answers 200', async () => {
+    // vercel.json rewrites /api/(.*) → /api/router?_route=$1, so the function
+    // receives req.url = /api/router?_route=health (no 'api/' in the value).
+    const res = await call('GET', 'https://localhost/api/router?_route=health');
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.success, true);
+  });
+
+  await check('3. Unknown route returns 404 JSON (not a crash)', async () => {
+    const res = await call('GET', 'https://localhost/api/definitely/not/a/route');
+    assert.equal(res.statusCode, 404);
+    assert.equal(res.body.success, false);
+    assert.match(String(res.body.error), /API route not found/);
+  });
+
+  await check('4. Legacy no-op routes are GONE: /api/config and /api/gas/invalidate-cache → 404', async () => {
+    const a = await call('GET', 'https://localhost/api/config');
+    const b = await call('POST', 'https://localhost/api/gas/invalidate-cache');
+    assert.equal(a.statusCode, 404);
+    assert.equal(b.statusCode, 404);
+  });
+
+  await check('5. POST /api/auth/send-otp with an invalid email → 400 validation error', async () => {
+    const res = await call('POST', 'https://localhost/api/auth/send-otp', { email: 'not-an-email' });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.success, false);
+  });
+
+  await check('6. POST /api/me/send-code with a placeholder email → 400 (no DB touched)', async () => {
+    const res = await call('POST', 'https://localhost/api/me/send-code', { email: 'no-reply@whatsapp.direct' });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.success, false);
+  });
+
+  await check('7. GET /api/historical-transactions without a staff token → 401/403 guard', async () => {
+    const res = await call('GET', 'https://localhost/api/historical-transactions');
+    assert.ok([401, 403].includes(res.statusCode), `expected 401/403, got ${res.statusCode}`);
+    assert.equal(res.body.success, false);
+  });
+
+  await check('8. POST /api/transactions/SB-2026-99999/resend without a token → 401/403 (params extracted)', async () => {
+    const res = await call('POST', 'https://localhost/api/transactions/SB-2026-99999/resend');
+    assert.ok([401, 403].includes(res.statusCode), `expected 401/403, got ${res.statusCode}`);
+    assert.equal(res.body.success, false);
+  });
+
+  await check('9. DELETE /api/transactions/SB-2026-99999 without a token → 401/403 guard', async () => {
+    const res = await call('DELETE', 'https://localhost/api/transactions/SB-2026-99999');
+    assert.ok([401, 403].includes(res.statusCode), `expected 401/403, got ${res.statusCode}`);
+    assert.equal(res.body.success, false);
+  });
+
+  const passed = results.filter(r => r.ok).length;
+  console.log(`\n${passed}/${results.length} smoke checks passed.`);
+  process.exit(passed === results.length ? 0 : 1);
+})().catch(err => {
+  console.error('FATAL:', err);
+  process.exit(1);
+});

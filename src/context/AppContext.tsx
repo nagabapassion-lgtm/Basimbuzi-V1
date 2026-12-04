@@ -46,8 +46,6 @@ interface AppContextType {
   settings: AppSettings;
   auditLogs: AuditLogEntry[];
   isLiveBackend: boolean;
-  gasUrl: string;
-  setGasUrl: (url: string) => void;
   sendLoginOtp: (email: string) => Promise<BackendResponse<{ email: string; code?: string; isLiveBackend?: boolean }>>;
   verifyLoginOtp: (email: string, code: string) => Promise<AuthCheckResult>;
   loginWithPassword: (email: string, password: string) => Promise<AuthCheckResult>;
@@ -127,8 +125,7 @@ const TAB_HASH_MAP: Record<string, ActiveTab> = {
   sync: 'sync',
   settings: 'settings',
   audit: 'audit',
-  logs: 'audit',
-  setup: 'setup'
+  logs: 'audit'
 };
 
 const getTabFromHash = (): ActiveTab => {
@@ -212,7 +209,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return api.getPayersFromTransactions(transactions, members);
   }, [transactions, members]);
   
-  const [gasUrl, setGasUrlState] = useState<string>(api.getGasUrl());
   const [isLiveBackend, setIsLiveBackend] = useState<boolean>(api.isConnectedToLiveBackend());
 
   const [selectedReceipt, setSelectedReceipt] = useState<Transaction | null>(null);
@@ -297,8 +293,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       users: 'Administrators',
       sync: 'Database Synchronization',
       settings: 'Settings & Appearance',
-      audit: 'Audit Logs',
-      setup: 'Apps Script Backend'
+      audit: 'Audit Logs'
     };
     const orgName = settings.organizationName || 'SC Basimbuzi';
     document.title = `${titles[activeTab] || 'Management Portal'} | ${orgName}`;
@@ -323,18 +318,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const removeToast = useCallback((id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
-
-  const setGasUrl = useCallback((url: string) => {
-    const isOwner = currentUser?.role === 'OWNER' || (currentUser?.email || '').toLowerCase() === SYSTEM_OWNER_EMAIL.toLowerCase();
-    const perms = resolveUserPermissions(currentUser);
-    if (currentUser?.role === 'ISSUER' || (!isOwner && !perms.canEditSettings)) {
-      addToast('Unauthorized: Receipt Issuers cannot modify Google Apps Script backend configuration.', 'error');
-      return;
-    }
-    api.setGasUrl(url, currentUser?.email);
-    setGasUrlState(url);
-    setIsLiveBackend(api.isConnectedToLiveBackend());
-  }, [currentUser, addToast]);
 
   const loadDataForUser = useCallback(async (user: User, showFullSpinner: boolean = false) => {
     try {
@@ -505,7 +488,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           await api.syncSharedConfigAndUsers();
         }
         if (isMounted) {
-          setGasUrlState(api.getGasUrl());
           setIsLiveBackend(api.isConnectedToLiveBackend());
           const syncedSettings = api.getStoredSettings();
           setSettings(prev => ({
@@ -803,11 +785,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const syncAllUsers = async (): Promise<BackendResponse<{ count: number }>> => {
     const opEmail = currentUser?.email || SYSTEM_OWNER_EMAIL;
-    const res = await api.syncAllUsersToGas(opEmail);
+    const res = await api.syncAllUsers(opEmail);
     if (res.success) {
-      addToast(res.message || 'Staff members synchronized to Google Sheets', 'success');
+      addToast(res.message || 'Staff members synchronized to the central database', 'success');
     } else {
-      addToast(res.error || 'Failed to sync staff to Google Sheets', 'error');
+      addToast(res.error || 'Failed to sync staff to the central database', 'error');
     }
     return res;
   };
@@ -858,8 +840,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         settings,
         auditLogs,
         isLiveBackend,
-        gasUrl,
-        setGasUrl,
         sendLoginOtp,
         verifyLoginOtp,
         loginWithPassword,

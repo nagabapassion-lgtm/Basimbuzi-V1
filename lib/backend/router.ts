@@ -4,7 +4,7 @@ import { check, login, sendOtp, verifyOtpHandler } from './handlers/auth';
 import { deleteUser, listUsers, patchUserStatus, setUserPassword, upsertUsers } from './handlers/users';
 import { createTransaction, deleteTransaction, historicalTransactions, resendReceipt } from './handlers/transactions';
 import { addAudit, bootstrap, exportLedgerCsv, health, listAudit } from './handlers/misc';
-import { getConfig, getSettingsHandler, invalidateCache, postConfig, saveSettingsHandler } from './handlers/settings';
+import { getSettingsHandler, saveSettingsHandler } from './handlers/settings';
 import { getPublicSite, listInquiries, savePublicSite, submitInquiry, updateInquiryStatus, uploadImage } from './handlers/publicSite';
 import { claimLink, importCsv, listMembers, mergeMembers, reconcileLedger, reviewSubmission, upsertMember } from './handlers/members';
 import { meClaimLookup, meClaimSubmit, mePayments, meSendCode, meUpdateProfile, meVerifyCode, meVerifyReceipt } from './handlers/me';
@@ -34,10 +34,6 @@ const routes: RouteDef[] = [
   { segments: ['bootstrap'], handle: bootstrap },
   { segments: ['export', 'ledger.csv'], handle: exportLedgerCsv },
   { segments: ['audit'], handle: async ctx => (ctx.method === 'POST' ? addAudit(ctx) : listAudit(ctx)) },
-
-  // --- legacy no-ops / config --------------------------------------------
-  { segments: ['config'], handle: async ctx => (ctx.method === 'POST' ? postConfig(ctx) : getConfig(ctx)) },
-  { segments: ['gas', 'invalidate-cache'], handle: invalidateCache },
 
   // --- auth ---------------------------------------------------------------
   { segments: ['auth', 'login'], handle: login },

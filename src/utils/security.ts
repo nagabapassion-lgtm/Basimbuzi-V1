@@ -62,16 +62,6 @@ export function isValidReceiptNumber(receiptNum: unknown, expectedPrefix: string
   return regex.test(receiptNum.trim());
 }
 
-/**
- * Validates a Google Apps Script Web App URL
- */
-export function isValidGasUrl(url: unknown): boolean {
-  if (typeof url !== 'string') return false;
-  const trimmed = url.trim();
-  if (!trimmed) return true; // Empty is valid (disconnected)
-  return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(\?.*)?$/.test(trimmed);
-}
-
 const SAFE_RASTER_DATA_IMAGE_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 
 /**

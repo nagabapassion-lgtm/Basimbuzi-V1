@@ -13,8 +13,9 @@ export interface UsePaymentHistoryResult {
 }
 
 /**
- * Custom hook to manage payment history retrieval from Google Apps Script Web App
- * with robust error handling for URL fetch limits, loading state, and offline cache fallback.
+ * Custom hook to manage payment history retrieval from the central database
+ * (Supabase-backed API) with robust error handling, loading state, and
+ * offline cache fallback.
  */
 export function usePaymentHistory(autoFetch: boolean = true): UsePaymentHistoryResult {
   const { transactions: contextTransactions, currentUser, syncTransactionsSnapshot } = useApp();

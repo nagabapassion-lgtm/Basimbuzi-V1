@@ -1,5 +1,6 @@
 import { getDb } from '../db';
 import { issueOtp, signToken, verifyOtp, verifyToken } from '../auth';
+import { describeEmailFailure, isBrevoEnabled, sendOtpEmail } from '../email';
 import {
   coveredReceiptSet,
   logAudit,
@@ -174,10 +175,40 @@ export const meSendCode = async (ctx: HandlerCtx): Promise<HandlerResult> => {
       description: `Member sign-in code issued for ${cleanEmail}.`
     });
 
-    // No email provider is connected yet — return the code so the UI can show it.
+    const inboxMessage = `A 6-digit verification code has been sent to ${cleanEmail}. Check your Inbox — if you do not see it within 1 minute, check your Spam or Promotions folder and mark it "Not spam".`;
+
+    // Brevo connected → the code goes to the real inbox; the response carries
+    // NO code so nothing is shown on screen.
+    if (isBrevoEnabled()) {
+      const sent = await sendOtpEmail(cleanEmail, issued.code, 'MEMBER_LOGIN');
+      if (sent.status === 'error') {
+        await logAudit({
+          user: lookup.memberName,
+          userEmail: cleanEmail,
+          action: 'EMAIL_FAILED',
+          description: `Member OTP email to ${cleanEmail} failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
+        });
+        // Members sign in ONLY via email codes — no password fallback exists,
+        // so ask them to retry rather than pointing them at a password.
+        return fail(502, {
+          success: false,
+          error: `Your sign-in code could not be emailed right now (${describeEmailFailure(sent.reason)}). Please try again in a few minutes, or contact the club secretariat.`
+        });
+      }
+      await logAudit({
+        user: lookup.memberName,
+        userEmail: cleanEmail,
+        action: 'EMAIL_SENT',
+        description: `Member OTP email sent to ${cleanEmail} (id ${sent.messageId || 'n/a'}).`
+      });
+      return ok({ success: true, message: inboxMessage, data: { email: cleanEmail } });
+    }
+
+    // No email provider configured (pre-Brevo behaviour) — return the code so
+    // the UI can show it on screen.
     return ok({
       success: true,
-      message: `A 6-digit verification code has been sent to ${cleanEmail}. Check your Inbox — if you do not see it within 1 minute, check your Spam or Promotions folder and mark it "Not spam".`,
+      message: inboxMessage,
       devCode: issued.code,
       data: { email: cleanEmail, code: issued.code }
     });

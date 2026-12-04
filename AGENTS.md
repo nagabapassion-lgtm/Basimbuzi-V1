@@ -28,8 +28,8 @@ their GitHub Desktop clone, commit, push — Vercel deploys automatically.
 | Backend | Serverless functions on Vercel | source `lib/backend/`, **deployed artifact `api/router.js` (committed!)** |
 | Database | Supabase (Postgres + Auth) | project ref `oyuzefarbssrezozenhd` → `https://oyuzefarbssrezozenhd.supabase.co` |
 | Hosting | Vercel, Hobby plan | `https://basimbuziv1.vercel.app` |
-| Email | Brevo — **NOT integrated yet** | OTP codes are shown on screen (`devCode`) for now |
-| Legacy | Google Apps Script backend | replaced by Supabase; reference code kept in `src/data/gasBackendCode.ts` |
+| Email | Brevo (transactional, API v3) — **integrated 2026-12-05, feature-flagged** | With `BREVO_API_KEY` set: OTP codes + receipt emails are sent for real. Without it: OTP codes are shown on screen (`devCode`) — deleting the key rolls the feature back |
+| Legacy | Google Apps Script backend | replaced by Supabase; ALL GAS code/UI removed from the repo 2026-12-05 (docs keep historical mentions; the `coveredGasReceipts` wire field stays, always `[]`) |
 
 **The build:** `npm run build` bundles `lib/backend/vercel-entry.ts` (+ all of
 `lib/backend/`) into a single plain-JS file `api/router.js` with esbuild
@@ -42,9 +42,12 @@ function. `vercel.json` rewrites `/api/(.*)` → `/api/router?_route=$1`.
 `supabase/schema.sql`; one-off repair scripts in `supabase/fix-login.sql`,
 `supabase/fix-grants.sql`.
 
-**Environment variables (Vercel → Settings → Environment Variables, all
-environments):** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
-`SESSION_SECRET`. Values live in Vercel — never commit them.
+**Environment variables (Vercel → Settings → Environment Variables; the
+Supabase trio in ALL environments, the Brevo trio in PRODUCTION only):**
+`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`,
+`BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (sc.basimbuzi@gmail.com),
+`BREVO_SENDER_NAME` (SC Basimbuzi). Values live in Vercel — never commit
+them. The Brevo key is the feature flag: no key → pre-Brevo behaviour.
 
 ## 3. Golden rules — things that have already broken production once
 
@@ -115,7 +118,15 @@ club owner; **do not write passwords into the repo or this file.**
 **Login system:** password login → `POST /api/auth/login` (verify password via
 `getAuthVerifier()`, load `app_users` profile, 12h signed session token).
 Email OTP login → `POST /api/auth/send-otp` (requires an `app_users` row;
-code shown on screen until Brevo is connected) → `POST /api/auth/verify-otp`.
+with Brevo configured the 6-digit code is EMAILED — staff fallback: password
+login) → `POST /api/auth/verify-otp`. Member portal codes:
+`POST /api/me/send-code` / `POST /api/me/verify-code` (members have NO
+password fallback — if the email fails they are asked to retry).
+Receipt emails: created with an email address → sent automatically;
+`POST /api/transactions/:receiptNumber/resend` re-sends. Every attempt is
+logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
+(SENT / FAILED / QUOTA_EXCEEDED). `GET /api/health` reports
+`checks.brevo: configured | not_configured`.
 
 ## 5. Data provenance & known quirks
 
@@ -174,6 +185,61 @@ code shown on screen until Brevo is connected) → `POST /api/auth/verify-otp`.
 ```
 
 ## 7. Session Log
+
+### 2026-12-05 — Brevo email integration + Apps Script code removal
+- Did:
+  - NEW `lib/backend/email.ts`: Brevo API v3 client (direct `fetch`, 10s
+    timeout, NO new npm dependencies) + OTP/receipt HTML+text templates +
+    `isBrevoEnabled()` / `brevoStatus()` / `describeEmailFailure()`. The
+    result type uses a STRING discriminant (`status: 'ok' | 'error'`) —
+    boolean-literal unions DO NOT narrow under this repo's non-strict
+    tsconfig (no `strictNullChecks`). Do not "simplify" it back to a boolean.
+  - Handlers: `auth.ts` + `me.ts` email the OTP when `BREVO_API_KEY` is set
+    (response carries NO code; failure → honest 502, staff pointed to password
+    login, members asked to retry); `transactions.ts` sends the receipt email
+    AFTER saving the money row (email_status SENT / FAILED / QUOTA_EXCEEDED;
+    a failed email NEVER blocks the receipt) and `resendReceipt` now really
+    re-sends (the legacy PENDING placeholder remains only when Brevo is off);
+    `misc.ts` health reports `checks.brevo`. Every send is audited
+    (EMAIL_SENT / EMAIL_FAILED).
+  - `env.ts` + `.env.example`: `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`,
+    `BREVO_SENDER_NAME`. Keys live ONLY in Vercel (Production only) — that
+    IS the feature flag and the rollback.
+  - Apps Script cleanup (owner decision 2026-12-05): DELETED
+    `src/data/gasBackendCode.ts` + `src/views/SetupGuideView.tsx`; removed the
+    "Apps Script Backend" tab, its header title, the `#/setup` hash route,
+    ActiveTab 'setup', `isValidGasUrl` (+ test), `VITE_GAS_URL`,
+    `getGasUrl`/`setGasUrl`/GAS_URL storage key, and the legacy no-op routes
+    `/api/config` + `/api/gas/invalidate-cache` (router.ts, server.ts,
+    settings.ts, CONTRACT.md, router.test.ts). Renamed
+    `api.syncAllUsersToGas` → `syncAllUsers`. De-GAS-ed staff-facing texts
+    (UserManagementView banner, TransactionsView quota banner, Sidebar pill →
+    "Live Database Connected"). Deliberately KEPT: historical mentions in
+    docs, the `coveredGasReceipts` wire field (always `[]`), internal
+    variable names that touch live merge logic.
+  - Added `scripts/test-generated-router.js`: smoke-tests the GENERATED
+    `api/router.js` bundle (9 hermetic checks incl. rewrite path + legacy
+    routes gone). Golden rule #1 now refers to a script that really exists.
+- Why: MIGRATION_GUIDE's planned next step ("Brevo email — the code hooks are
+  already in place"); owner confirmed sender sc.basimbuzi@gmail.com, no
+  custom domain will be bought (Brevo rewrites the From to its authenticated
+  domain for gmail senders; Reply-To stays sc.basimbuzi@gmail.com — see
+  BREVO-PLAN.md §4b for the anti-spam playbook). Owner asked for total Apps
+  Script removal from code and frontend.
+- Verified: `npx tsc --noEmit` clean; `npm test` 31/31; `npm run build`
+  produced a fresh `api/router.js` (187.6 kb); `node
+  scripts/test-generated-router.js` 9/9; repo-wide search shows zero GAS
+  references in src/lib/server/tests/dist and Brevo present in the bundle.
+- Deploy: zip `basimbuzi-brevo-email.zip` → extract into repo root → DELETE
+  `src/views/SetupGuideView.tsx` and `src/data/gasBackendCode.ts` if still
+  present → commit all → push. Needs the 3 `BREVO_*` env vars in Vercel
+  (Production only) BEFORE verifying; without them the deploy is safe but
+  email stays in on-screen-code mode. See BREVO-PLAN.md phases A/B (owner
+  already did the Brevo account + sender on 2026-12-05).
+- Next: Phase D verification — real OTP email to nagabapassion@gmail.com,
+  test receipt email + `email_status=SENT` in DB, resend test, confirm the
+  setup tab is gone; rotate Supabase keys pasted into chat (standing item);
+  later: member-portal OTP deliverability once members start using codes.
 
 ### 2026-12-03 (b) — Reconciled owner's CSV export: expenses imported, dates corrected
 - Did: the owner provided the old system's CSV export

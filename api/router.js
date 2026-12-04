@@ -52,6 +52,19 @@ var env = {
   },
   get SESSION_SECRET() {
     return clean(process.env.SESSION_SECRET);
+  },
+  // --- Brevo transactional email (feature-flagged by presence of the key) ---
+  // All three live ONLY in Vercel environment variables (Production), never
+  // in the repo. When BREVO_API_KEY is absent the app falls back to the
+  // pre-Brevo behaviour (OTP codes shown on screen; no receipt emails).
+  get BREVO_API_KEY() {
+    return clean(process.env.BREVO_API_KEY);
+  },
+  get BREVO_SENDER_EMAIL() {
+    return clean(process.env.BREVO_SENDER_EMAIL) || "sc.basimbuzi@gmail.com";
+  },
+  get BREVO_SENDER_NAME() {
+    return clean(process.env.BREVO_SENDER_NAME) || "SC Basimbuzi";
   }
 };
 var isBackendConfigured = () => Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
@@ -318,6 +331,175 @@ var verifyOtp = async (email, purpose, code) => {
   }
   await getDb().from("otp_codes").delete().eq("email", cleanEmail).eq("purpose", purpose);
   return { ok: true };
+};
+
+// lib/backend/email.ts
+var BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+var SEND_TIMEOUT_MS = 1e4;
+var isBrevoEnabled = () => Boolean(env.BREVO_API_KEY);
+var brevoStatus = () => isBrevoEnabled() ? "configured" : "not_configured";
+var esc = (value) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+var formatUgx = (amount) => `UGX ${Number(amount || 0).toLocaleString("en-US")}`;
+var CLUB_GREEN = "#15803d";
+var CLUB_GREEN_DARK = "#14532d";
+var pageWrap = (heading, bodyHtml) => `
+<!DOCTYPE html>
+<html>
+  <body style="margin:0; padding:24px; background-color:#f8fafc; font-family:Arial,Helvetica,sans-serif; color:#0f172a;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px; margin:0 auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; overflow:hidden;">
+      <tr>
+        <td style="background:${CLUB_GREEN}; padding:20px 28px;">
+          <div style="font-size:20px; font-weight:bold; color:#ffffff;">SC Basimbuzi</div>
+          <div style="font-size:12px; color:#bbf7d0; margin-top:2px;">Official Receipt &amp; Finance System</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:28px;">
+          <div style="font-size:16px; font-weight:bold; color:${CLUB_GREEN_DARK}; margin-bottom:14px;">${heading}</div>
+          ${bodyHtml}
+        </td>
+      </tr>
+      <tr>
+        <td style="background:#f1f5f9; padding:14px 28px; font-size:11px; color:#64748b; line-height:1.5;">
+          This is an automated message from the SC Basimbuzi receipt system
+          (basimbuziv1.vercel.app). If you were not expecting it, please ignore it
+          and contact the club. Replies reach the club at sc.basimbuzi@gmail.com.
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`.trim();
+var infoTable = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${rows.map(
+  ([label, value]) => `
+      <tr>
+        <td style="padding:7px 0; font-size:12px; color:#64748b; width:40%;">${esc(label)}</td>
+        <td style="padding:7px 0; font-size:13px; font-weight:bold; color:#0f172a;">${value}</td>
+      </tr>`
+).join("")}</table>`;
+var sendBrevoEmail = async (opts) => {
+  const apiKey = env.BREVO_API_KEY;
+  if (!apiKey) {
+    return { status: "error", reason: "NOT_CONFIGURED", detail: "BREVO_API_KEY is not set" };
+  }
+  const payload = {
+    sender: { name: env.BREVO_SENDER_NAME, email: env.BREVO_SENDER_EMAIL },
+    to: [{ email: opts.to, ...opts.toName ? { name: opts.toName } : {} }],
+    replyTo: { email: env.BREVO_SENDER_EMAIL },
+    subject: opts.subject,
+    htmlContent: opts.html,
+    textContent: opts.text
+  };
+  if (opts.tags && opts.tags.length > 0) payload.tags = opts.tags;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
+  try {
+    const res = await fetch(BREVO_API_URL, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "api-key": apiKey,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      return { status: "ok", messageId: String(data?.messageId || "") };
+    }
+    const detail = (await res.text().catch(() => "")).slice(0, 300);
+    if (res.status === 401 || res.status === 403) {
+      return { status: "error", reason: "AUTH", detail: `Brevo rejected the API key (HTTP ${res.status}) ${detail}` };
+    }
+    if (res.status === 429 || /quota|daily limit|exceeded/i.test(detail)) {
+      return { status: "error", reason: "QUOTA", detail: `Brevo daily sending limit reached (HTTP ${res.status}) ${detail}` };
+    }
+    return { status: "error", reason: "UNKNOWN", detail: `Brevo HTTP ${res.status} ${detail}` };
+  } catch (err) {
+    const aborted = err instanceof Error && (err.name === "AbortError" || /abort/i.test(err.message));
+    return {
+      status: "error",
+      reason: "NETWORK",
+      detail: aborted ? `Brevo API did not respond within ${SEND_TIMEOUT_MS / 1e3}s` : err instanceof Error ? err.message : String(err)
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+};
+var sendOtpEmail = async (email, code, purpose) => {
+  const isMember = purpose === "MEMBER_LOGIN";
+  const heading = isMember ? "Your member sign-in code" : "Your staff sign-in code";
+  const bodyHtml = `
+    <p style="font-size:14px; line-height:1.6; margin:0 0 16px;">
+      Use the 6-digit code below to sign in. It expires in 10 minutes and can be used once.
+    </p>
+    <div style="font-size:34px; font-weight:bold; letter-spacing:8px; color:${CLUB_GREEN_DARK}; background:#f0fdf4; border:1px dashed ${CLUB_GREEN}; border-radius:10px; text-align:center; padding:18px 0; margin-bottom:16px;">${esc(code)}</div>
+    <p style="font-size:12px; color:#64748b; line-height:1.6; margin:0;">
+      Never share this code. The club will never call or message you asking for it.
+    </p>`;
+  return sendBrevoEmail({
+    to: email,
+    subject: `Your SC Basimbuzi sign-in code: ${code}`,
+    html: pageWrap(heading, bodyHtml),
+    text: [
+      "SC Basimbuzi \u2014 sign-in code",
+      "",
+      `Your 6-digit code is: ${code}`,
+      "It expires in 10 minutes and can be used once.",
+      "Never share this code."
+    ].join("\n"),
+    tags: [isMember ? "member_otp" : "staff_otp"]
+  });
+};
+var sendReceiptEmail = async (tx) => {
+  const isOutflow = String(tx.type || "INFLOW").toUpperCase() === "OUTFLOW";
+  const heading = isOutflow ? "Expense voucher recorded" : "Your official receipt";
+  const title = isOutflow ? `Voucher ${tx.receiptNumber}` : `Receipt ${tx.receiptNumber}`;
+  const rows = [
+    [isOutflow ? "Voucher number" : "Receipt number", esc(tx.receiptNumber)],
+    [isOutflow ? "Payee" : "Payer", esc(tx.payerName)],
+    ["Amount", formatUgx(tx.amount)],
+    ["Date", esc(`${tx.date} ${tx.time || ""}`.trim())],
+    ["Category / Purpose", esc(tx.paymentPurpose || tx.category || "\u2014")],
+    ["Payment method", esc(tx.paymentMethod || "\u2014")]
+  ];
+  if (tx.paymentReference) rows.push(["Reference", esc(tx.paymentReference)]);
+  if (tx.approvedBy) rows.push(["Approved by", esc(tx.approvedBy)]);
+  rows.push(["Issued by", esc(tx.generatedBy || "SC Basimbuzi")]);
+  const note = isOutflow ? "This is a record of an expense paid out by the club. It was saved in the club ledger at the moment of recording." : "This payment has been recorded in the club ledger. Keep this email as your proof of payment.";
+  const bodyHtml = `
+    <p style="font-size:14px; line-height:1.6; margin:0 0 16px;">${note}</p>
+    ${infoTable(rows)}
+    <p style="font-size:12px; color:#64748b; line-height:1.6; margin:16px 0 0;">
+      Thank you for supporting SC Basimbuzi.
+    </p>`;
+  return sendBrevoEmail({
+    to: tx.email,
+    toName: tx.payerName,
+    subject: isOutflow ? `SC Basimbuzi expense voucher ${tx.receiptNumber} \u2014 ${formatUgx(tx.amount)}` : `SC Basimbuzi receipt ${tx.receiptNumber} \u2014 ${formatUgx(tx.amount)}`,
+    html: pageWrap(heading, bodyHtml),
+    text: [
+      title,
+      ...rows.map(([label, value]) => `${label}: ${value.replace(/<[^>]+>/g, "")}`),
+      "",
+      note
+    ].join("\n"),
+    tags: [isOutflow ? "expense_voucher" : "receipt"]
+  });
+};
+var describeEmailFailure = (reason) => {
+  switch (reason) {
+    case "AUTH":
+      return "the email service rejected its access key";
+    case "QUOTA":
+      return "the daily email limit was reached";
+    case "NETWORK":
+      return "the email service could not be reached";
+    case "NOT_CONFIGURED":
+      return "email sending is not configured";
+    default:
+      return "the email service reported an unexpected error";
+  }
 };
 
 // src/utils/ledgerReconciliation.ts
@@ -1429,11 +1611,34 @@ var sendOtp = async (ctx) => {
       action: "LOGIN_OTP_SENT",
       description: `OTP sign-in code issued for ${cleanEmail}.`
     });
+    const inboxMessage = `A 6-digit verification code has been sent to ${cleanEmail}. Check your Inbox \u2014 if you do not see it within 1 minute, check your Spam or Promotions folder and mark it "Not spam".`;
+    if (isBrevoEnabled()) {
+      const sent = await sendOtpEmail(cleanEmail, issued.code, "STAFF_LOGIN");
+      if (sent.status === "error") {
+        await logAudit({
+          user: String(userRow.name || cleanEmail.split("@")[0]),
+          userEmail: cleanEmail,
+          action: "EMAIL_FAILED",
+          description: `Staff OTP email to ${cleanEmail} failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
+        });
+        return fail(502, {
+          success: false,
+          error: `The sign-in code could not be emailed right now (${describeEmailFailure(sent.reason)}). Please sign in with your password instead.`
+        });
+      }
+      await logAudit({
+        user: String(userRow.name || cleanEmail.split("@")[0]),
+        userEmail: cleanEmail,
+        action: "EMAIL_SENT",
+        description: `Staff OTP email sent to ${cleanEmail} (id ${sent.messageId || "n/a"}).`
+      });
+      return ok({ success: true, data: { email: cleanEmail }, message: inboxMessage });
+    }
     return ok({
       success: true,
       data: { email: cleanEmail, code: issued.code },
       devCode: issued.code,
-      message: `A 6-digit verification code has been sent to ${cleanEmail}. Check your Inbox \u2014 if you do not see it within 1 minute, check your Spam or Promotions folder and mark it "Not spam".`
+      message: inboxMessage
     });
   } catch (err) {
     return errorResult(err);
@@ -1794,6 +1999,7 @@ var setUserPassword = async (ctx) => {
 var import_crypto4 = __toESM(require("crypto"));
 var canIssue = (user) => user.role === "OWNER" || user.role === "ADMIN" || user.role === "ISSUER" || user.permissions.canIssueReceipts;
 var canDelete = (user) => user.role === "OWNER" || user.permissions.canDeleteTransactions;
+var isOutflowLabel = (type) => type === "OUTFLOW" ? "Expense voucher" : "Receipt";
 var fetchAllTxRows = async () => {
   const { data, error } = await getDb().from("transactions").select("*").order("created_at", { ascending: false }).limit(2e4);
   if (error) throw new Error(error.message);
@@ -1889,6 +2095,39 @@ var createTransaction = async (ctx) => {
       transactionId: tx.transactionId,
       description: type === "OUTFLOW" ? `${user.name} recorded expense voucher ${tx.receiptNumber} of ${tx.amount.toLocaleString()} UGX to ${tx.payerName}.` : `${user.name} generated receipt ${tx.receiptNumber} for ${tx.payerName} (${tx.amount.toLocaleString()} UGX).`
     });
+    if (tx.email && isBrevoEnabled()) {
+      const sent = await sendReceiptEmail(tx);
+      if (sent.status === "error") {
+        const status = sent.reason === "QUOTA" ? "QUOTA_EXCEEDED" : "FAILED";
+        const { error: statusErr } = await getDb().from("transactions").update({ email_status: status }).eq("receipt_number", tx.receiptNumber);
+        if (statusErr) {
+          console.error(`email_status update failed for ${tx.receiptNumber}: ${statusErr.message}`);
+        }
+        tx.emailStatus = status;
+        await logAudit({
+          user: user.name,
+          userEmail: user.email,
+          action: "EMAIL_FAILED",
+          receiptNumber: tx.receiptNumber,
+          transactionId: tx.transactionId,
+          description: `${isOutflowLabel(type)} ${tx.receiptNumber} email to ${tx.email} failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
+        });
+      } else {
+        const { error: statusErr } = await getDb().from("transactions").update({ email_status: "SENT" }).eq("receipt_number", tx.receiptNumber);
+        if (statusErr) {
+          console.error(`email_status update failed for ${tx.receiptNumber}: ${statusErr.message}`);
+        }
+        tx.emailStatus = "SENT";
+        await logAudit({
+          user: user.name,
+          userEmail: user.email,
+          action: "EMAIL_SENT",
+          receiptNumber: tx.receiptNumber,
+          transactionId: tx.transactionId,
+          description: `${isOutflowLabel(type)} ${tx.receiptNumber} emailed to ${tx.email}.`
+        });
+      }
+    }
     return ok({
       success: true,
       data: tx,
@@ -1947,19 +2186,45 @@ var resendReceipt = async (ctx) => {
         error: "No email address was provided on this receipt. Share it on WhatsApp instead."
       });
     }
-    const { data: updated, error: updateErr } = await getDb().from("transactions").update({ email_status: "PENDING" }).eq("receipt_number", receipt).select().single();
+    if (!isBrevoEnabled()) {
+      const { data: updated2, error: updateErr2 } = await getDb().from("transactions").update({ email_status: "PENDING" }).eq("receipt_number", receipt).select().single();
+      if (updateErr2) throw new Error(updateErr2.message);
+      await logAudit({
+        user: user.name,
+        userEmail: user.email,
+        action: "RESEND_RECEIPT",
+        receiptNumber: receipt,
+        description: `${user.name} queued email re-delivery for receipt ${receipt}.`
+      });
+      return ok({
+        success: true,
+        data: mapTxRow(updated2),
+        message: `Email delivery is queued \u2014 Brevo integration pending. Receipt ${receipt} is ready to share on WhatsApp.`
+      });
+    }
+    const sent = await sendReceiptEmail(tx);
+    const status = sent.status === "ok" ? "SENT" : sent.reason === "QUOTA" ? "QUOTA_EXCEEDED" : "FAILED";
+    const { data: updated, error: updateErr } = await getDb().from("transactions").update({ email_status: status }).eq("receipt_number", receipt).select().single();
     if (updateErr) throw new Error(updateErr.message);
     await logAudit({
       user: user.name,
       userEmail: user.email,
-      action: "RESEND_RECEIPT",
+      action: sent.status === "ok" ? "EMAIL_SENT" : "EMAIL_FAILED",
       receiptNumber: receipt,
-      description: `${user.name} queued email re-delivery for receipt ${receipt}.`
+      transactionId: tx.transactionId,
+      description: sent.status === "ok" ? `${user.name} re-sent the ${tx.receiptNumber} email to ${tx.email}.` : `${user.name} attempted to re-send ${tx.receiptNumber} to ${tx.email} \u2014 failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
     });
+    if (sent.status === "error") {
+      return fail(502, {
+        success: false,
+        error: `The email could not be sent (${describeEmailFailure(sent.reason)}). You can try again shortly, or share the receipt on WhatsApp.`,
+        data: mapTxRow(updated)
+      });
+    }
     return ok({
       success: true,
       data: mapTxRow(updated),
-      message: `Email delivery is queued \u2014 Brevo integration pending. Receipt ${receipt} is ready to share on WhatsApp.`
+      message: `Receipt email sent to ${tx.email}.`
     });
   } catch (err) {
     return errorResult(err);
@@ -1980,7 +2245,7 @@ var health = async (_ctx) => {
   const url = process.env.SUPABASE_URL || "";
   const projectRef = (url.replace(/^https?:\/\//, "").split(".")[0] || "").slice(0, 30);
   const db2 = getDb();
-  const checks = { projectRef };
+  const checks = { projectRef, brevo: brevoStatus() };
   const failures = [];
   const PROBE_TIMEOUT_MS = 3e3;
   const withTimeout = (p, ms) => new Promise((resolve, reject) => {
@@ -2218,15 +2483,6 @@ var saveSettingsHandler = async (ctx) => {
   } catch (err) {
     return errorResult(err);
   }
-};
-var getConfig = async (_ctx) => {
-  return ok({ success: true, data: { gasUrl: "" } });
-};
-var postConfig = async (_ctx) => {
-  return ok({ success: true });
-};
-var invalidateCache = async (_ctx) => {
-  return ok({ success: true });
 };
 
 // lib/backend/handlers/publicSite.ts
@@ -3559,9 +3815,32 @@ var meSendCode = async (ctx) => {
       action: "MEMBER_LOGIN_OTP_SENT",
       description: `Member sign-in code issued for ${cleanEmail}.`
     });
+    const inboxMessage = `A 6-digit verification code has been sent to ${cleanEmail}. Check your Inbox \u2014 if you do not see it within 1 minute, check your Spam or Promotions folder and mark it "Not spam".`;
+    if (isBrevoEnabled()) {
+      const sent = await sendOtpEmail(cleanEmail, issued.code, "MEMBER_LOGIN");
+      if (sent.status === "error") {
+        await logAudit({
+          user: lookup.memberName,
+          userEmail: cleanEmail,
+          action: "EMAIL_FAILED",
+          description: `Member OTP email to ${cleanEmail} failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
+        });
+        return fail(502, {
+          success: false,
+          error: `Your sign-in code could not be emailed right now (${describeEmailFailure(sent.reason)}). Please try again in a few minutes, or contact the club secretariat.`
+        });
+      }
+      await logAudit({
+        user: lookup.memberName,
+        userEmail: cleanEmail,
+        action: "EMAIL_SENT",
+        description: `Member OTP email sent to ${cleanEmail} (id ${sent.messageId || "n/a"}).`
+      });
+      return ok({ success: true, message: inboxMessage, data: { email: cleanEmail } });
+    }
     return ok({
       success: true,
-      message: `A 6-digit verification code has been sent to ${cleanEmail}. Check your Inbox \u2014 if you do not see it within 1 minute, check your Spam or Promotions folder and mark it "Not spam".`,
+      message: inboxMessage,
       devCode: issued.code,
       data: { email: cleanEmail, code: issued.code }
     });
@@ -4040,9 +4319,6 @@ var routes = [
   { segments: ["bootstrap"], handle: bootstrap },
   { segments: ["export", "ledger.csv"], handle: exportLedgerCsv },
   { segments: ["audit"], handle: async (ctx) => ctx.method === "POST" ? addAudit(ctx) : listAudit(ctx) },
-  // --- legacy no-ops / config --------------------------------------------
-  { segments: ["config"], handle: async (ctx) => ctx.method === "POST" ? postConfig(ctx) : getConfig(ctx) },
-  { segments: ["gas", "invalidate-cache"], handle: invalidateCache },
   // --- auth ---------------------------------------------------------------
   { segments: ["auth", "login"], handle: login },
   { segments: ["auth", "check"], handle: check },

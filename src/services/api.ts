@@ -26,7 +26,6 @@ import {
 import { safeFetchJson, safeFetchMutation } from '../utils/apiFetch';
 
 const STORAGE_KEYS = {
-  GAS_URL: 'sc_basimbuzi_gas_url',
   LOCAL_TXS: 'sc_basimbuzi_txs_v2',
   LOCAL_USERS: 'sc_basimbuzi_users_v2',
   LOCAL_SETTINGS: 'sc_basimbuzi_settings_v2',
@@ -98,7 +97,7 @@ const DEFAULT_SEED_USERS: User[] = [
 ];
 
 // SECURITY: seed transactions removed — real payer records must come from the
-// live backend (Google Sheets / GAS), never from the public JS bundle.
+// live central database (Supabase), never from the public JS bundle.
 const DEFAULT_SEED_TRANSACTIONS: Transaction[] = [];
 
 const DEFAULT_SEED_AUDIT: AuditLogEntry[] = [
@@ -114,7 +113,6 @@ const DEFAULT_SEED_AUDIT: AuditLogEntry[] = [
 ];
 
 class ApiClient {
-  private gasUrl: string = '';
   private coveredGasReceipts: Set<string> = new Set(PRE_CSV_COVERED_RECEIPT_SET);
   private syncConfigPromise: Promise<void> | null = null;
   private lastConfigSyncAt: number = 0;
@@ -134,7 +132,6 @@ class ApiClient {
   }> | null = null;
 
   constructor() {
-    this.loadGasUrl();
     this.initLocalStorage();
     this.syncSharedConfigAndUsers();
   }
@@ -194,41 +191,9 @@ class ApiClient {
     } catch {}
   }
 
-  public invalidateTransactionCaches(notifyServer: boolean = true): void {
+  public invalidateTransactionCaches(): void {
     this.liveGasTxCache = null;
     this.historicalCache = null;
-    if (notifyServer && typeof fetch === 'function') {
-      fetch('/api/gas/invalidate-cache', { method: 'POST' }).catch(() => null);
-    }
-  }
-
-  public getGasUrl(): string {
-    return this.gasUrl;
-  }
-
-  public setGasUrl(url: string, operatorEmail?: string): void {
-    this.gasUrl = url.trim();
-    localStorage.setItem(STORAGE_KEYS.GAS_URL, this.gasUrl);
-    this.invalidateTransactionCaches(true);
-    // Broadcast configured GAS URL to server so all devices/staff get it automatically
-    const email = (operatorEmail || this.getStoredAuthUser()?.email || '').trim().toLowerCase();
-    fetch('/api/config', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(email ? { 'X-Operator-Email': email } : {})
-      },
-      body: JSON.stringify({ gasUrl: this.gasUrl, operatorEmail: email })
-    }).catch(() => null);
-  }
-
-  private loadGasUrl(): void {
-    const saved = localStorage.getItem(STORAGE_KEYS.GAS_URL);
-    if (saved && saved.trim()) {
-      this.gasUrl = saved.trim();
-    } else if (import.meta.env.VITE_GAS_URL) {
-      this.gasUrl = (import.meta.env.VITE_GAS_URL as string).trim();
-    }
   }
 
   public async refreshConnection(): Promise<boolean> {
@@ -276,7 +241,7 @@ class ApiClient {
   public isConnectedToLiveBackend(): boolean {
     // CENTRAL DATABASE MODE: the Supabase-backed /api functions ship with the
     // app on every host (Vercel, AI Studio preview, local dev), so the central
-    // backend is always available. `gasUrl` is legacy display-only state now.
+    // backend is always available.
     return true;
   }
 
@@ -1246,7 +1211,7 @@ class ApiClient {
     }
 
     // 3. Remove from local cache & record audit entry
-    this.invalidateTransactionCaches(false);
+    this.invalidateTransactionCaches();
     let txs: Transaction[] = JSON.parse(localStorage.getItem(STORAGE_KEYS.LOCAL_TXS) || '[]');
     const target = txs.find(t => t.receiptNumber.trim().toUpperCase() === cleanNum);
 
@@ -1539,13 +1504,9 @@ class ApiClient {
   }
 
   /**
-   * Sync all local users to Google Sheets
-   */
-  /**
    * Push all cached staff profiles to the central database (Supabase).
-   * (Method name kept for UI compatibility.)
    */
-  public async syncAllUsersToGas(operatorEmail: string): Promise<BackendResponse<{ count: number }>> {
+  public async syncAllUsers(operatorEmail: string): Promise<BackendResponse<{ count: number }>> {
     const users = this.getStoredUsers();
 
     const res = await safeFetchMutation('/api/users', {

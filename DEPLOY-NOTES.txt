@@ -1,0 +1,73 @@
+DEPLOY NOTES — SC Basimbuzi V1: Brevo email + Apps Script cleanup (2026-12-05)
+=============================================================================
+
+WHAT THIS ZIP IS
+A cumulative update: everything from the earlier basimbuzi-full-update.zip
+(login fix, importer, docs) PLUS the new Brevo email integration PLUS the
+removal of all leftover Google Apps Script code. Extracting this ONE zip into
+the repo root brings your clone fully up to date.
+
+HOW TO SHIP (same routine as always, with one extra step)
+1. Extract this zip into your local repo folder (the GitHub Desktop clone).
+   Overwrite when asked.
+2. EXTRA STEP — delete these two legacy files (extraction cannot delete):
+      src\views\SetupGuideView.tsx
+      src\data\gasBackendCode.ts
+   (src\data will then be empty — you can delete that folder too; git does
+   not track empty folders, so deleting just the file is also fine.)
+   Why: Vercel rebuilds the frontend in the cloud. If these files survive,
+   the old Apps Script code ships to users again.
+3. GitHub Desktop: ALL new/changed files should appear. Commit them all in
+   one commit, e.g. "Brevo email integration + Apps Script cleanup", push.
+4. Vercel deploys automatically.
+
+BEFORE YOU VERIFY — Vercel environment variables (Phase B of BREVO-PLAN.md)
+Vercel dashboard → your project → Settings → Environment Variables, add the
+three below and tick PRODUCTION ONLY (leave Preview/Development unchecked):
+
+   BREVO_API_KEY        = (the xkeysib-... key you generated in Brevo)
+   BREVO_SENDER_EMAIL   = sc.basimbuzi@gmail.com
+   BREVO_SENDER_NAME    = SC Basimbuzi
+
+If you already added them (Phase B): nothing to do.
+If you push WITHOUT them: the deploy is safe — the app falls back to today's
+behaviour (sign-in codes shown on screen, no emails sent). That mode is also
+the emergency rollback: delete BREVO_API_KEY in Vercel → Redeploy.
+
+HOW TO VERIFY AFTER DEPLOY (Phase D of BREVO-PLAN.md)
+1. Open https://basimbuziv1.vercel.app/api/health — the checks now include
+   "brevo": "configured".
+2. Log out, choose email-code sign-in for nagabapassion@gmail.com. The code
+   arrives by EMAIL now (nothing on screen). First-ever delivery may land in
+   Spam — open it, click "Not spam", and add the sender to contacts. Do this
+   once in each of the 4 staff inboxes.
+3. Generate a small test receipt (payer "Email Test", UGX 1,000, your email
+   in the Email field). The formatted receipt email arrives; the ledger shows
+   the email status SENT. Then delete the test receipt.
+4. Try the "Resend email" button on a receipt — it sends for real now.
+5. Settings: the "Apps Script Backend" tab is gone (by design).
+
+WHAT CHANGED IN THE CODE (details in AGENTS.md session log + BREVO-PLAN.md)
+- NEW  lib/backend/email.ts — Brevo API v3 client + email templates
+- EDIT lib/backend/env.ts, handlers/auth.ts, handlers/me.ts,
+       handlers/misc.ts, handlers/settings.ts, handlers/transactions.ts,
+       lib/backend/router.ts, lib/backend/CONTRACT.md, server.ts
+- REBUILT api/router.js + api/router.js.map (the deployed function!)
+- EDIT src/App.tsx, types.ts, vite-env.d.ts, components/Sidebar.tsx +
+  Header.tsx, context/AppContext.tsx, services/api.ts,
+  views/UserManagementView.tsx + TransactionsView.tsx,
+  hooks/usePaymentHistory.ts, utils/security.ts
+- DELETED from the repo: src/views/SetupGuideView.tsx,
+  src/data/gasBackendCode.ts (you delete them locally — step 2 above)
+- EDIT tests/router.test.ts, tests/critical-logic.test.ts, .env.example,
+  AGENTS.md
+- NEW  scripts/test-generated-router.js (bundle smoke test, 9/9)
+- Still included from the earlier update: lib/backend/db.ts,
+  scripts/import-to-supabase.mjs, CLAUDE.md, FIX-LOGIN-POISONING.md,
+  EXPENSES-EXPLAINED.md, data/reconciliation.json
+
+LOCAL PRE-FLIGHT (already done before this zip was made)
+- npx tsc --noEmit: clean
+- npm test: 31/31 passed
+- node scripts/test-generated-router.js: 9/9 passed
+- zero Google Apps Script references left in code; Brevo present in bundle
