@@ -6,13 +6,20 @@
  *   1. Download your live data from AI Studio (file tree -> data/ folder):
  *      members.json, historical_transactions.json, users.json,
  *      public_site.json, settings.json, member_submissions.json, inquiries.json
+ *      Plus, if they exist, expense exports:
+ *      expense_vouchers.json / expenses.json / vouchers.json
  *      Put them in one folder, e.g. ./migration-export/
  *   2. In the same folder-less terminal, set:
  *        export SUPABASE_URL="https://YOURPROJECT.supabase.co"
  *        export SUPABASE_SERVICE_ROLE_KEY="eyJ..."   (Supabase -> Settings -> API)
- *   3. Run from the repo root:   node scripts/import-to-supabase.mjs --dir ./migration-export
+ *   3. Run from the repo root:
+ *        node scripts/import-to-supabase.mjs --dir ./migration-export --dry-run   (preview)
+ *        node scripts/import-to-supabase.mjs --dir ./migration-export             (write)
  *
  * The script is idempotent (safe to re-run): it upserts by primary key.
+ * Expense (OUTFLOW) rows without a receipt number fall back to their voucher
+ * number, then to a synthesized EXPIMP-<year>-<seq> number — they are never
+ * silently dropped.
  * It NEVER prints or stores your keys.
  */
 import { createClient } from '@supabase/supabase-js';
@@ -24,6 +31,7 @@ const argDir = (() => {
   const i = process.argv.indexOf('--dir');
   return i !== -1 ? process.argv[i + 1] : './migration-export';
 })();
+const DRY = process.argv.includes('--dry-run');
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -53,6 +61,10 @@ function readJson(name, fallback) {
 }
 
 async function upsertBatched(table, rows, chunk = 400) {
+  if (DRY) {
+    console.log(`  [dry-run] would upsert ${rows.length} row(s) into ${table}`);
+    return rows.length;
+  }
   let done = 0;
   for (let i = 0; i < rows.length; i += chunk) {
     const slice = rows.slice(i, i + chunk);
@@ -91,7 +103,7 @@ async function main() {
         ? str(u.role).toUpperCase()
         : (email === SYSTEM_OWNER_EMAIL ? 'OWNER' : 'ISSUER');
       let authUser = existing.get(email);
-      if (!authUser) {
+      if (!authUser && !DRY) {
         const payload = { email, email_confirm: true, user_metadata: { name: str(u.name) } };
         if (password) payload.password = password;
         const { data: created, error } = await db.auth.admin.createUser(payload);
@@ -99,6 +111,10 @@ async function main() {
         authUser = created.user;
         existing.set(email, authUser);
         console.log(`  auth user created: ${email}${password ? ' (password set)' : ' (NO password — set one in Supabase Auth!)'}`);
+      }
+      if (DRY) {
+        console.log(`  [dry-run] would upsert app_users row for ${email} (${role})`);
+        continue;
       }
       await db.from('app_users').upsert({
         id: authUser.id,
@@ -145,60 +161,107 @@ async function main() {
     console.log(`  members upserted: ${n}`);
   }
 
-  // ------------------------------------------------ 3. TRANSACTIONS
+  // ------------------------------------------------ 3. TRANSACTIONS (income receipts + expenses)
   const txs = readJson('historical_transactions.json', []);
-  if (Array.isArray(txs) && txs.length) {
-    const mapped = txs.map(t => ({
-      receipt_number: str(t.receiptNumber),
-      transaction_id: str(t.transactionId) || null,
-      member_id: str(t.memberId) || null,
-      type: str(t.type).toUpperCase() === 'OUTFLOW' ? 'OUTFLOW' : 'INFLOW',
-      date: str(t.date),
-      time: str(t.time),
-      payer_name: str(t.payerName),
-      payee: str(t.payee) || null,
-      category: str(t.category) || null,
-      voucher_number: str(t.voucherNumber) || null,
-      approved_by: str(t.approvedBy) || null,
-      phone: str(t.phone),
-      email: str(t.email).toLowerCase(),
-      amount: num(t.amount),
-      payment_purpose: str(t.paymentPurpose),
-      payment_method: str(t.paymentMethod),
-      payment_reference: str(t.paymentReference),
-      notes: str(t.notes),
-      generated_by: str(t.generatedBy),
-      operator_email: str(t.operatorEmail).toLowerCase(),
-      payment_status: str(t.paymentStatus) || 'COMPLETED',
-      email_status: str(t.emailStatus) || 'NOT_PROVIDED',
-      sync_status: str(t.syncStatus) || null
-    })).filter(r => r.receipt_number);
+
+  // Expense exports: the old system may have kept expenses in a separate file,
+  // or omitted them entirely. Read every supported expense file name that
+  // exists and treat its rows as OUTFLOW transactions.
+  const expenseRows = [];
+  for (const name of ['expense_vouchers.json', 'expenses.json', 'vouchers.json']) {
+    const arr = readJson(name, []);
+    if (Array.isArray(arr) && arr.length) {
+      for (const e of arr) expenseRows.push({ ...e, type: 'OUTFLOW' });
+      console.log(`  expense source: ${name} -> ${arr.length} row(s)`);
+    }
+  }
+  const allTx = [...(Array.isArray(txs) ? txs : []), ...expenseRows];
+
+  if (allTx.length) {
+    // OUTFLOW rows in the old app often carried only a voucher number, never a
+    // receipt number. Never drop them silently: fall back to voucherNumber,
+    // then synthesize EXPIMP-<year>-<seq> (a separate prefix so it can never
+    // collide with live EXP-<year> numbering).
+    let expSeq = 0;
+    const mapped = allTx.map(t => {
+      const type = str(t.type).toUpperCase() === 'OUTFLOW' ? 'OUTFLOW' : 'INFLOW';
+      let receipt = str(t.receiptNumber);
+      if (!receipt && type === 'OUTFLOW') receipt = str(t.voucherNumber);
+      if (!receipt && type === 'OUTFLOW') {
+        const year = str(t.date).slice(0, 4) || String(new Date().getFullYear());
+        expSeq += 1;
+        receipt = `EXPIMP-${year}-${String(expSeq).padStart(5, '0')}`;
+      }
+      return {
+        receipt_number: receipt,
+        transaction_id: str(t.transactionId) || null,
+        member_id: str(t.memberId) || null,
+        type,
+        date: str(t.date),
+        time: str(t.time),
+        payer_name: type === 'OUTFLOW' ? (str(t.payerName) || str(t.payee)) : str(t.payerName),
+        payee: str(t.payee) || null,
+        category: str(t.category) || null,
+        voucher_number: str(t.voucherNumber) || null,
+        approved_by: str(t.approvedBy) || null,
+        phone: str(t.phone),
+        email: str(t.email).toLowerCase(),
+        amount: num(t.amount),
+        payment_purpose: str(t.paymentPurpose),
+        payment_method: str(t.paymentMethod) || (type === 'OUTFLOW' ? 'Unknown' : ''),
+        payment_reference: str(t.paymentReference),
+        notes: str(t.notes),
+        generated_by: str(t.generatedBy),
+        operator_email: str(t.operatorEmail).toLowerCase(),
+        payment_status: str(t.paymentStatus) || 'COMPLETED',
+        email_status: str(t.emailStatus) || 'NOT_PROVIDED',
+        sync_status: str(t.syncStatus) || null
+      };
+    }).filter(r => r.receipt_number);
+    const nInflow = mapped.filter(r => r.type === 'INFLOW').length;
+    const nOutflow = mapped.filter(r => r.type === 'OUTFLOW').length;
     const n = await upsertBatched('transactions', mapped);
-    console.log(`  transactions upserted: ${n}`);
+    console.log(`  transactions upserted: ${n} (INFLOW ${nInflow}, OUTFLOW ${nOutflow})`);
+    if (nOutflow === 0) {
+      console.warn('');
+      console.warn('  WARNING: the export contains NO expense (OUTFLOW) rows.');
+      console.warn('  The dashboard will show 0 expenses until expense records exist.');
+      console.warn('  Either export them from the old system as expense_vouchers.json');
+      console.warn('  and re-run this importer, or record them in the app via');
+      console.warn('  "Record Expense (Outflow)".');
+      console.warn('');
+    }
 
     // ------------------------------------------------ 4. RECEIPT COUNTERS
     // Continue numbering AFTER the highest imported receipt per prefix-year.
     const counters = new Map();
     for (const r of mapped) {
-      const m = /^([A-Z]+)-(\d{4})-(\d+)$/.exec(r.receipt_number);
+      const m = /^([A-Z]+)-((?:19|20)\d{2})-(\d+)$/.exec(r.receipt_number);
       if (!m) continue;
       const scope = `${m[1]}-${m[2]}`;
       const seq = parseInt(m[3], 10);
       if (!counters.has(scope) || counters.get(scope) < seq) counters.set(scope, seq);
     }
     for (const [scope, seq] of counters) {
+      if (DRY) { console.log(`  [dry-run] receipt counter ${scope} -> ${String(seq).padStart(5, '0')}`); continue; }
       const { error } = await db.from('receipt_counters').upsert({ scope, last_seq: seq });
       if (error) console.warn(`  counter ${scope}: ${error.message}`);
       else console.log(`  receipt counter ${scope} -> ${String(seq).padStart(5, '0')}`);
     }
+  } else {
+    console.warn('  WARNING: no transactions found in the export (historical_transactions.json empty/missing).');
   }
 
   // ------------------------------------------------ 5. SETTINGS
   const settings = readJson('settings.json', null);
   if (settings && typeof settings === 'object') {
-    const { error } = await db.from('settings').upsert({ id: 1, data: settings, updated_by: 'import-script' }, { onConflict: 'id' });
-    if (error) console.warn(`  settings: ${error.message}`);
-    else console.log('  settings row written');
+    if (DRY) {
+      console.log('  [dry-run] would upsert settings row');
+    } else {
+      const { error } = await db.from('settings').upsert({ id: 1, data: settings, updated_by: 'import-script' }, { onConflict: 'id' });
+      if (error) console.warn(`  settings: ${error.message}`);
+      else console.log('  settings row written');
+    }
   }
 
   // ------------------------------------------------ 6. PUBLIC SITE (images -> Storage)
@@ -215,6 +278,7 @@ async function main() {
     collect(site, (u) => { if (!dataUrls.includes(u)) dataUrls.push(u); });
 
     for (const [idx, dataUrl] of dataUrls.entries()) {
+      if (DRY) { console.log(`  [dry-run] image #${idx + 1} would be uploaded to Storage`); continue; }
       try {
         const m = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUrl);
         if (!m) continue;
@@ -243,14 +307,18 @@ async function main() {
       var siteToStore = rewrite(site);
     }
     const content = siteToStore || site;
-    const { error } = await db.from('site_content').upsert({
-      id: 1,
-      content,
-      updated_at: new Date().toISOString(),
-      updated_by: 'import-script'
-    }, { onConflict: 'id' });
-    if (error) console.warn(`  site_content: ${error.message}`);
-    else console.log(`  public site content written${uploaded.size ? ` (${uploaded.size} images moved to Storage)` : ''}`);
+    if (DRY) {
+      console.log('  [dry-run] would upsert site_content row');
+    } else {
+      const { error } = await db.from('site_content').upsert({
+        id: 1,
+        content,
+        updated_at: new Date().toISOString(),
+        updated_by: 'import-script'
+      }, { onConflict: 'id' });
+      if (error) console.warn(`  site_content: ${error.message}`);
+      else console.log(`  public site content written${uploaded.size ? ` (${uploaded.size} images moved to Storage)` : ''}`);
+    }
   }
 
   // ------------------------------------------------ 7. MEMBER SUBMISSIONS + INQUIRIES

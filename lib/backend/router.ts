@@ -14,7 +14,8 @@ import { meClaimLookup, meClaimSubmit, mePayments, meSendCode, meUpdateProfile, 
  *
  * Vercel's Hobby plan allows at most 12 Serverless Functions per deployment,
  * so instead of one function file per endpoint, ALL /api/* traffic is routed
- * to the single `api/router.ts` function via a rewrite in vercel.json
+ * to the single generated `api/router.js` function (bundled by `npm run build`
+ * from `lib/backend/vercel-entry.ts`) via a rewrite in vercel.json
  * (`/api/(.*)` -> `/api/router?_route=$1`), and dispatched here.
  *
  * Each entry mirrors exactly the wrapper file it replaced (same handler, same

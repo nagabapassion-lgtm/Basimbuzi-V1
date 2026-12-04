@@ -154,6 +154,9 @@ Until the push succeeds AND the three Vercel environment variables are set (Step
 **5. `ERR_MODULE_NOT_FOUND: Cannot find module '/var/task/lib/backend/router' imported from '/var/task/api/router.js'` (build succeeds, every API call fails)**
 Vercel compiles `api/*.ts` files one-by-one and preserves import specifiers verbatim; with ESM output Node never infers file extensions, so `../lib/backend/router` failed to resolve at runtime even though the compiled file was shipped. **Fixed:** the API is pre-bundled by `npm run build` (from `lib/backend/vercel-entry.ts`) into a single self-contained plain-JS file with zero relative imports, and `api/router.js` (+ its map) is **committed to the repository**, so the function deploys even if the build step is unavailable. If `/api/health` ever shows the homepage instead of JSON, or POSTs return 405, it means no function is deployed — check that `api/router.ts` is deleted and `api/router.js` is committed.
 
+**6. "Incorrect password" / "No account registered" for every staff account**
+Two gaps combined: (a) the import script only sets an Auth password when it *creates* a user, so users that already existed in Supabase Auth ended up with no usable password; (b) the OWNER row was missing from `app_users` (password login auto-provisions it, but only after Auth succeeds — and the email-code login refuses without it). **Fixed:** run `supabase/fix-login.sql` once in the Supabase SQL Editor — it sets all four real passwords (bcrypt), confirms all four emails, recreates the OWNER profile linked to its Auth UID, and re-affirms the ISSUER profiles. The passwords were communicated privately to the club owner and are intentionally NOT written in this repo. Change them via User Management after signing in.
+
 ## Next phases (unchanged plan)
 
 - **Brevo email** — receipt emails + OTP codes by email (the code hooks are already in place).
