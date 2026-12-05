@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { getDb, getAuthVerifier } from '../db';
 import { issueOtp, requireStaff, signToken, verifyOtp, getBearer, verifyToken } from '../auth';
-import { describeEmailFailure, isBrevoEnabled, sendOtpEmail } from '../email';
+import { describeEmailFailure, isEmailEnabled, sendOtpEmail } from '../email';
 import { logAudit, SYSTEM_OWNER_EMAIL } from '../store';
 import { mapUserRow } from '../map';
 import { fail, ok, errorResult } from '../types';
@@ -180,9 +180,10 @@ export const sendOtp = async (ctx: HandlerCtx): Promise<HandlerResult> => {
 
     const inboxMessage = `A 6-digit verification code has been sent to ${cleanEmail}. Check your Inbox — if you do not see it within 1 minute, check your Spam or Promotions folder and mark it "Not spam".`;
 
-    // Brevo connected → the code goes to the real inbox; the response carries
-    // NO code so nothing is shown on screen.
-    if (isBrevoEnabled()) {
+    // An email provider is configured (Gmail relay primary, Brevo standby) →
+    // the code goes to the real inbox; the response carries NO code so nothing
+    // is shown on screen.
+    if (isEmailEnabled()) {
       const sent = await sendOtpEmail(cleanEmail, issued.code, 'STAFF_LOGIN');
       if (sent.status === 'error') {
         await logAudit({
@@ -201,12 +202,12 @@ export const sendOtp = async (ctx: HandlerCtx): Promise<HandlerResult> => {
         user: String(userRow.name || cleanEmail.split('@')[0]),
         userEmail: cleanEmail,
         action: 'EMAIL_SENT',
-        description: `Staff OTP email sent to ${cleanEmail} (id ${sent.messageId || 'n/a'}).`
+        description: `Staff OTP email sent to ${cleanEmail} (via ${sent.provider || 'email'}, id ${sent.messageId || 'n/a'}${sent.fallbackUsed ? ' — fallback used' : ''}).`
       });
       return ok({ success: true, data: { email: cleanEmail }, message: inboxMessage });
     }
 
-    // No email provider configured (pre-Brevo behaviour) — return the code so
+    // No email provider configured (pre-email behaviour) — return the code so
     // the UI can show it on screen.
     return ok({
       success: true,
