@@ -120,47 +120,106 @@ const esc = (value: unknown): string =>
 const formatUgx = (amount: unknown): string =>
   `UGX ${Number(amount || 0).toLocaleString('en-US')}`;
 
-const CLUB_GREEN = '#15803d';
-const CLUB_GREEN_DARK = '#14532d';
+/*
+ * Brand system (matches the club crest: navy ring, gold stars, white field)
+ * and the app's primary blue used for the PAID pill — see the owner's receipt
+ * design inspo (white card + PAID badge + cream amount block).
+ */
+const NAVY = '#1e2a5e';
+const NAVY_DEEP = '#15204a';
+const BLUE = '#2563eb';
+const GOLD = '#f0b429';
+const CREAM = '#faf7ee';
+const INK = '#1f2937';
+const PAGE_BG = '#eef1f6';
+const FOOT_BG = '#f5f7fa';
+const LINE = '#edf0f5';
+// Transparent club crest hosted on the app itself (public/logo-email.png).
+// Remote <img> works in Gmail/Apple Mail; alt text shows if a client blocks it.
+const CREST_URL = 'https://basimbuziv1.vercel.app/logo-email.png';
 
-const pageWrap = (heading: string, bodyHtml: string): string => `
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2026-12-05" + "14:32" -> "5 Dec 2026, 14:32" (falls back to the raw string). */
+const prettyDate = (date: unknown, time?: unknown): string => {
+  const raw = String(date || '').trim();
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw);
+  const cleanTime = String(time || '').trim();
+  if (!match) return [raw, cleanTime].filter(Boolean).join(' ');
+  const year = match[1];
+  const month = MONTHS_SHORT[Number(match[2]) - 1] || match[2];
+  const day = Number(match[3]);
+  return `${day} ${month} ${year}${cleanTime ? `, ${cleanTime}` : ''}`;
+};
+
+const FONT = 'font-family:Arial,Helvetica,sans-serif;';
+
+/** Card header: crest + club name/tagline left, status pill right (PAID / VERIFICATION...). */
+const crestHeader = (pillText: string, pillBg: string): string => `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td valign="middle">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+        <td valign="middle" style="padding-right:12px;"><img src="${CREST_URL}" width="44" height="44" alt="SC Basimbuzi crest" style="display:block; width:44px; height:44px; border-radius:50%;" /></td>
+        <td valign="middle">
+          <div style="font-size:16px; font-weight:bold; letter-spacing:1px; color:${NAVY_DEEP};">SC BASIMBUZI</div>
+          <div style="font-size:9px; font-weight:bold; letter-spacing:1.8px; color:#8892a6; margin-top:3px;">OFFICIAL RECEIPTS &amp; FINANCE SYSTEM</div>
+        </td>
+      </tr></table>
+    </td>
+    <td valign="top" align="right">
+      <span style="display:inline-block; background:${pillBg}; color:#ffffff; font-size:11px; font-weight:bold; letter-spacing:1.2px; padding:7px 14px; border-radius:999px;">${esc(pillText)}</span>
+    </td>
+  </tr></table>`;
+
+/**
+ * White-card shell: gold ribbon on top, header, body, and a footer band with
+ * the crest's three gold stars. 560px, table-based — safe across email clients.
+ */
+const emailShell = (headerHtml: string, bodyHtml: string): string => `
 <!DOCTYPE html>
 <html>
-  <body style="margin:0; padding:24px; background-color:#f8fafc; font-family:Arial,Helvetica,sans-serif; color:#0f172a;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px; margin:0 auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; overflow:hidden;">
-      <tr>
-        <td style="background:${CLUB_GREEN}; padding:20px 28px;">
-          <div style="font-size:20px; font-weight:bold; color:#ffffff;">SC Basimbuzi</div>
-          <div style="font-size:12px; color:#bbf7d0; margin-top:2px;">Official Receipt &amp; Finance System</div>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:28px;">
-          <div style="font-size:16px; font-weight:bold; color:${CLUB_GREEN_DARK}; margin-bottom:14px;">${heading}</div>
-          ${bodyHtml}
-        </td>
-      </tr>
-      <tr>
-        <td style="background:#f1f5f9; padding:14px 28px; font-size:11px; color:#64748b; line-height:1.5;">
-          This is an automated message from the SC Basimbuzi receipt system
-          (basimbuziv1.vercel.app). If you were not expecting it, please ignore it
-          and contact the club. Replies reach the club at sc.basimbuzi@gmail.com.
-        </td>
-      </tr>
+  <body style="margin:0; padding:0; background-color:${PAGE_BG};">
+    <center>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${PAGE_BG};">
+      <tr><td align="center" style="padding:28px 10px;">
+        <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:560px; max-width:100%; background:#ffffff; border:1px solid #e3e7ef; border-radius:14px; overflow:hidden;">
+          <tr><td height="4" style="height:4px; line-height:4px; font-size:0; background-color:${GOLD};">&nbsp;</td></tr>
+          <tr><td style="padding:20px 26px 18px;">${headerHtml}</td></tr>
+          <tr><td>${bodyHtml}</td></tr>
+          <tr><td style="background-color:${FOOT_BG}; padding:14px 26px 16px; text-align:center;">
+            <div style="font-size:10px; letter-spacing:6px; color:${GOLD}; margin-bottom:6px;">★ ★ ★</div>
+            <div style="font-size:10.5px; color:#8a93a6; line-height:1.65; ${FONT}">
+              This is an automated message from the SC Basimbuzi receipt system
+              (basimbuziv1.vercel.app). If you were not expecting it, please ignore it
+              and contact the club. Replies reach the club at sc.basimbuzi@gmail.com.
+            </div>
+          </td></tr>
+        </table>
+      </td></tr>
     </table>
+    </center>
   </body>
 </html>`.trim();
 
-const infoTable = (rows: Array<[string, string]>): string =>
-  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${rows
-    .map(
-      ([label, value]) => `
+/** Cream amount panel (the ticket-stub nod): label, big amount, purpose, receipt chip. */
+const amountBlock = (opts: { label: string; amount: string; purpose: string; chip: string }): string => `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="background-color:${CREAM}; padding:18px 26px 20px;">
+      <div style="font-size:10px; font-weight:bold; letter-spacing:1.6px; color:#98a0b3;">${esc(opts.label)}</div>
+      <div style="font-size:30px; font-weight:bold; color:${NAVY_DEEP}; margin-top:6px; letter-spacing:0.3px;">${esc(opts.amount)}</div>
+      <div style="font-size:13px; color:${INK}; margin-top:5px;">${esc(opts.purpose)}</div>
+      <div style="margin-top:12px;">
+        <span style="display:inline-block; background:#ffffff; border:1px solid #d9deea; border-radius:999px; padding:5px 13px; font-size:11.5px; font-weight:bold; letter-spacing:0.8px; color:${NAVY};">${esc(opts.chip)}</span>
+      </div>
+    </td>
+  </tr></table>`;
+
+/** One label/value detail row; `last` row drops the separator line. Values are pre-escaped. */
+const detailRow = (label: string, value: string, last: boolean): string => `
       <tr>
-        <td style="padding:7px 0; font-size:12px; color:#64748b; width:40%;">${esc(label)}</td>
-        <td style="padding:7px 0; font-size:13px; font-weight:bold; color:#0f172a;">${value}</td>
-      </tr>`
-    )
-    .join('')}</table>`;
+        <td style="padding:11px 0; font-size:11.5px; letter-spacing:0.4px; color:#98a0b3; width:42%; border-bottom:${last ? '0' : `1px solid ${LINE}`}; ${FONT}">${esc(label)}</td>
+        <td align="right" valign="top" style="padding:11px 0; font-size:13px; font-weight:bold; color:${INK}; border-bottom:${last ? '0' : `1px solid ${LINE}`}; ${FONT}">${value}</td>
+      </tr>`;
 
 /** Shared options shape for both transports (`tags` is Brevo-only metadata). */
 export type SendEmailOptions = {
@@ -366,17 +425,26 @@ export const sendOtpEmail = async (
   const isMember = purpose === 'MEMBER_LOGIN';
   const heading = isMember ? 'Your member sign-in code' : 'Your staff sign-in code';
   const bodyHtml = `
-    <p style="font-size:14px; line-height:1.6; margin:0 0 16px;">
-      Use the 6-digit code below to sign in. It expires in 10 minutes and can be used once.
-    </p>
-    <div style="font-size:34px; font-weight:bold; letter-spacing:8px; color:${CLUB_GREEN_DARK}; background:#f0fdf4; border:1px dashed ${CLUB_GREEN}; border-radius:10px; text-align:center; padding:18px 0; margin-bottom:16px;">${esc(code)}</div>
-    <p style="font-size:12px; color:#64748b; line-height:1.6; margin:0;">
-      Never share this code. The club will never call or message you asking for it.
-    </p>`;
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:24px 26px 26px;">
+      <div style="font-size:18px; font-weight:bold; color:${NAVY_DEEP};">${heading}</div>
+      <p style="font-size:13px; color:${INK}; line-height:1.7; margin:10px 0 18px;">
+        Use the 6-digit code below to sign in. It expires in 10 minutes and can be used once.
+      </p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td align="center" style="background-color:${CREAM}; border:1px dashed ${GOLD}; border-radius:12px; padding:20px 0 22px;">
+          <span style="font-size:32px; font-weight:bold; letter-spacing:8px; color:${NAVY_DEEP};">${esc(code)}</span>
+        </td>
+      </tr></table>
+      <p style="font-size:11.5px; color:#8a93a6; line-height:1.6; margin:16px 0 0;">
+        Never share this code. The club will never call or message you asking for it.
+      </p>
+    </td>
+  </tr></table>`;
   return sendViaAnyProvider({
     to: email,
     subject: `Your SC Basimbuzi sign-in code: ${code}`,
-    html: pageWrap(heading, bodyHtml),
+    html: emailShell(crestHeader('VERIFICATION', NAVY), bodyHtml),
     text: [
       'SC Basimbuzi — sign-in code',
       '',
@@ -391,30 +459,45 @@ export const sendOtpEmail = async (
 /** Formatted copy of a receipt (inflow) or expense voucher (outflow). */
 export const sendReceiptEmail = async (tx: Transaction): Promise<EmailSendResult> => {
   const isOutflow = String(tx.type || 'INFLOW').toUpperCase() === 'OUTFLOW';
-  const heading = isOutflow ? 'Expense voucher recorded' : 'Your official receipt';
   const title = isOutflow ? `Voucher ${tx.receiptNumber}` : `Receipt ${tx.receiptNumber}`;
+  const purpose = tx.paymentPurpose || tx.category || '—';
   const rows: Array<[string, string]> = [
-    [isOutflow ? 'Voucher number' : 'Receipt number', esc(tx.receiptNumber)],
-    [isOutflow ? 'Payee' : 'Payer', esc(tx.payerName)],
-    ['Amount', formatUgx(tx.amount)],
-    ['Date', esc(`${tx.date} ${tx.time || ''}`.trim())],
-    ['Category / Purpose', esc(tx.paymentPurpose || tx.category || '—')],
+    [isOutflow ? 'Paid to' : 'Received from', esc(tx.payerName)],
+    ['Date', esc(prettyDate(tx.date, tx.time))],
     ['Payment method', esc(tx.paymentMethod || '—')]
   ];
   if (tx.paymentReference) rows.push(['Reference', esc(tx.paymentReference)]);
-  if (tx.approvedBy) rows.push(['Approved by', esc(tx.approvedBy)]);
-  rows.push(['Issued by', esc(tx.generatedBy || 'SC Basimbuzi')]);
+  if (isOutflow && tx.approvedBy) rows.push(['Approved by', esc(tx.approvedBy)]);
+  const statusRaw = String(tx.paymentStatus || '').trim();
+  if (statusRaw) {
+    rows.push(['Status', esc(statusRaw.charAt(0).toUpperCase() + statusRaw.slice(1).toLowerCase())]);
+  }
+  rows.push(['Issued by', esc(tx.generatedBy || 'SC Basimbuzi System')]);
 
   const note = isOutflow
     ? 'This is a record of an expense paid out by the club. It was saved in the club ledger at the moment of recording.'
     : 'This payment has been recorded in the club ledger. Keep this email as your proof of payment.';
 
   const bodyHtml = `
-    <p style="font-size:14px; line-height:1.6; margin:0 0 16px;">${note}</p>
-    ${infoTable(rows)}
-    <p style="font-size:12px; color:#64748b; line-height:1.6; margin:16px 0 0;">
-      Thank you for supporting SC Basimbuzi.
-    </p>`;
+  ${amountBlock({
+    label: isOutflow ? 'AMOUNT PAID OUT' : 'AMOUNT PAID',
+    amount: formatUgx(tx.amount),
+    purpose,
+    chip: `${isOutflow ? 'VOUCHER' : 'RECEIPT'} ${tx.receiptNumber}`
+  })}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:6px 26px 2px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows
+        .map(([label, value], i) => detailRow(label, value, i === rows.length - 1))
+        .join('')}
+      </table>
+    </td>
+  </tr></table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:14px 26px 22px;">
+      <div style="font-size:12px; color:#6b7280; line-height:1.7;">${esc(note)}</div>
+    </td>
+  </tr></table>`;
 
   return sendViaAnyProvider({
     to: tx.email,
@@ -422,9 +505,10 @@ export const sendReceiptEmail = async (tx: Transaction): Promise<EmailSendResult
     subject: isOutflow
       ? `SC Basimbuzi expense voucher ${tx.receiptNumber} — ${formatUgx(tx.amount)}`
       : `SC Basimbuzi receipt ${tx.receiptNumber} — ${formatUgx(tx.amount)}`,
-    html: pageWrap(heading, bodyHtml),
+    html: emailShell(crestHeader(isOutflow ? 'PAID OUT' : 'PAID', BLUE), bodyHtml),
     text: [
       title,
+      `Purpose: ${purpose}`,
       ...rows.map(([label, value]) => `${label}: ${value.replace(/<[^>]+>/g, '')}`),
       '',
       note

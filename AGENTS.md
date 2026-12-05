@@ -192,6 +192,31 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-05 (c) — Email templates restyled to the club crest brand (navy/gold)
+- Did: `lib/backend/email.ts` templates redesigned to the owner's receipt
+  inspo: white card on grey page, gold ribbon, crest header (real crest via
+  NEW `public/logo-email.png`, a 144px transparent copy of public/logo.png,
+  referenced as https://basimbuziv1.vercel.app/logo-email.png with alt-text
+  fallback — data URIs are stripped by Gmail, so the file ships in public/),
+  blue PAID / PAID OUT pill (app primary #2563eb), cream amount block (big
+  UGX amount + purpose + RECEIPT/VOUCHER chip), clean label/value rows with
+  pretty dates ("5 Dec 2026, 14:32"), Status row from `paymentStatus`,
+  "Received from / Paid to" labels, footer band with the crest's three gold
+  stars. OTP email: navy VERIFICATION pill + dashed-gold code box on cream.
+  Table-based inline styles only (email-client safe); subject lines, text
+  fallbacks, tags, dispatcher/transports/result types untouched. NEW
+  `scripts/preview-emails.ts` captures the REAL rendered HTML by posing as
+  the relay (see download/email-previews/ for the captured previews).
+- Why: owner redesigned the app's receipt screens on a separate branch and
+  wants the emails to match ("clean and authentic").
+- Verified: Playwright screenshots of the captured HTML (inflow, outflow,
+  OTP all render correctly); `npx tsc --noEmit` clean; `npm test` 38/38;
+  `api/router.js` rebuilt; `scripts/test-generated-router.js` 9/9.
+- Deploy: zip `basimbuzi-email-restyle.zip` → extract into the repo root (on
+  the owner's working branch) → commit → push. No env vars, no DB changes.
+- Next: owner merges the branch; verification steps from entry (b) still
+  apply once the relay vars are set; rotate Supabase keys (standing item).
+
 ### 2026-12-05 (b) — Dual-provider email: Gmail relay primary, Brevo standby
 - Did:
   - Owner feedback: Brevo rewrites the From address to its own authenticated
