@@ -532,3 +532,197 @@ export const describeEmailFailure = (reason: EmailFailureReason): string => {
       return 'the email service reported an unexpected error';
   }
 };
+
+// ---------------------------------------------------------------------------
+// Merch order lifecycle emails (Phase D) — same crest shell as receipts.
+// ---------------------------------------------------------------------------
+
+export type MerchEmailKind =
+  | 'placed'
+  | 'proof_received'
+  | 'approved'
+  | 'rejected'
+  | 'ready'
+  | 'delivered';
+
+export interface MerchEmailOrder {
+  id: string;
+  memberName: string;
+  itemName: string;
+  size: string;
+  shirtName?: string;
+  shirtNumber?: number;
+  priceUgx: number;
+  location?: string;
+  paymentReference?: string;
+  rejectionReason?: string;
+  deliveryNote?: string;
+  receiptNumber?: string;
+}
+
+const merchPrintLine = (order: MerchEmailOrder): string => {
+  const print = [String(order.shirtName || '').trim(), Number(order.shirtNumber) > 0 ? String(order.shirtNumber) : '']
+    .filter(Boolean)
+    .join(' ');
+  return print ? `— print: ${print}` : '';
+};
+
+const MERCH_KIND_META: Record<MerchEmailKind, { pill: string; pillBg: string; heading: string; note: string }> = {
+  placed: {
+    pill: 'ORDER PLACED',
+    pillBg: NAVY,
+    heading: 'Your merch order was received',
+    note: 'Pay the amount shown to the club account, then upload your payment confirmation screenshot in the merch page or the member portal. The treasurer verifies every payment before your kit is prepared.'
+  },
+  proof_received: {
+    pill: 'UNDER REVIEW',
+    pillBg: NAVY,
+    heading: 'Payment proof received',
+    note: 'Your payment confirmation screenshot was received and is now waiting for the treasurer to verify it. You will get an email once it is approved.'
+  },
+  approved: {
+    pill: 'PAYMENT VERIFIED',
+    pillBg: BLUE,
+    heading: 'Payment verified — your kit is being prepared',
+    note: 'The treasurer verified your payment and your official receipt is attached in the following email. Procurement & Logistics will prepare your kit and notify you when it is ready.'
+  },
+  rejected: {
+    pill: 'PROOF REJECTED',
+    pillBg: '#b91c1c',
+    heading: 'Payment proof could not be verified',
+    note: 'The treasurer could not verify the screenshot you uploaded. Please re-upload a clear screenshot (or PDF) of your payment confirmation in the member portal.'
+  },
+  ready: {
+    pill: 'READY',
+    pillBg: '#7c3aed',
+    heading: 'Your kit is ready',
+    note: 'Your order is packed and ready. Pick it up / receive it at the location you provided, or contact the club to arrange handover.'
+  },
+  delivered: {
+    pill: 'DELIVERED',
+    pillBg: '#15803d',
+    heading: 'Order delivered — thank you',
+    note: 'This order is complete. Thank you for supporting SC Basimbuzi in official colours.'
+  }
+};
+
+export const sendMerchMemberEmail = async (
+  to: string,
+  kind: MerchEmailKind,
+  order: MerchEmailOrder
+): Promise<EmailSendResult> => {
+  const meta = MERCH_KIND_META[kind];
+  const purposeLine = `${order.itemName}${order.size ? ` (${order.size})` : ''} ${merchPrintLine(order)}`.trim();
+  const rows: Array<[string, string]> = [
+    ['Order', esc(order.id)],
+    ['Member', esc(order.memberName)],
+    ['Deliver to', esc(order.location || '—')]
+  ];
+  if (order.paymentReference) rows.push(['Payment reference', esc(order.paymentReference)]);
+  if (order.receiptNumber) rows.push(['Receipt issued', esc(order.receiptNumber)]);
+  if (kind === 'rejected' && order.rejectionReason) {
+    rows.push(['Reason', esc(order.rejectionReason)]);
+  }
+  if (kind === 'delivered' && order.deliveryNote) {
+    rows.push(['Delivery note', esc(order.deliveryNote)]);
+  }
+
+  const bodyHtml = `
+  ${amountBlock({
+    label: 'ORDER TOTAL',
+    amount: formatUgx(order.priceUgx),
+    purpose: purposeLine,
+    chip: `ORDER ${order.id}`
+  })}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:6px 26px 2px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows
+        .map(([label, value], i) => detailRow(label, value, i === rows.length - 1))
+        .join('')}
+      </table>
+    </td>
+  </tr></table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:14px 26px 22px;">
+      <div style="font-size:12px; color:#6b7280; line-height:1.7;">${esc(meta.note)}</div>
+    </td>
+  </tr></table>`;
+
+  return sendViaAnyProvider({
+    to,
+    toName: order.memberName,
+    subject: `SC Basimbuzi order ${order.id} — ${meta.heading}`,
+    html: emailShell(crestHeader(meta.pill, meta.pillBg), bodyHtml),
+    text: [
+      `SC Basimbuzi — ${meta.heading}`,
+      `Order: ${order.id}`,
+      `Item: ${purposeLine}`,
+      `Total: ${formatUgx(order.priceUgx)}`,
+      `Deliver to: ${order.location || '—'}`,
+      order.rejectionReason ? `Reason: ${order.rejectionReason}` : '',
+      '',
+      meta.note
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    tags: [`merch_${kind}`]
+  });
+};
+
+/** Builds the branded staff alert body (shared by the notify loop). */
+export const buildMerchStaffAlert = (
+  intro: string,
+  order: MerchEmailOrder
+): { html: string; text: string } => {
+  const purposeLine = `${order.itemName}${order.size ? ` (${order.size})` : ''} ${merchPrintLine(order)}`.trim();
+  const rows: Array<[string, string]> = [
+    ['Order', esc(order.id)],
+    ['Member', esc(order.memberName)],
+    ['Item', esc(purposeLine)],
+    ['Amount', esc(formatUgx(order.priceUgx))],
+    ['Deliver to', esc(order.location || '—')]
+  ];
+  if (order.paymentReference) rows.push(['Payment reference', esc(order.paymentReference)]);
+
+  const html = `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:22px 26px 4px;">
+      <div style="font-size:16px; font-weight:bold; color:${NAVY_DEEP};">${esc(intro)}</div>
+      <p style="font-size:12.5px; color:${INK}; line-height:1.7; margin:8px 0 0;">
+        Open the SC Basimbuzi admin portal, Merchandise tab, to action this order.
+      </p>
+    </td>
+  </tr></table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:6px 26px 22px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows
+        .map(([label, value], i) => detailRow(label, value, i === rows.length - 1))
+        .join('')}
+      </table>
+    </td>
+  </tr></table>`;
+
+  return {
+    html: emailShell(crestHeader('MERCH DESK', NAVY), html),
+    text: [`SC Basimbuzi — ${intro}`, ...rows.map(([l, v]) => `${l}: ${v.replace(/<[^>]+>/g, '')}`)].join('\n')
+  };
+};
+
+/** One staff-facing alert (single recipient convenience wrapper). */
+export const sendMerchStaffAlert = async (
+  to: string,
+  toName: string,
+  subject: string,
+  intro: string,
+  order: MerchEmailOrder
+): Promise<EmailSendResult> => {
+  const body = buildMerchStaffAlert(intro, order);
+  return sendViaAnyProvider({
+    to,
+    toName,
+    subject,
+    html: body.html,
+    text: body.text,
+    tags: ['merch_staff_alert']
+  });
+};

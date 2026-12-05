@@ -16,9 +16,14 @@ football club in Kampala, Uganda. All money is **UGX**. Staff issue receipts
 liquid balance; members have a directory with dues tracking; there is a public
 website with fixtures/news/merch and a member portal.
 
-**Users:** the club treasurer/owner (nagabapassion@gmail.com) and 3 staff
-issuers. Non-technical users: every change ships as a zip they extract into
-their GitHub Desktop clone, commit, push — Vercel deploys automatically.
+**Users:** the club owner (nagabapassion@gmail.com) + 3 staff issuers + Phase D
+role holders (see IMPLEMENTATION-GUIDE.md STEP 4). Roles:
+`OWNER / ADMIN / ISSUER / MEDIA / TREASURER / PROCUREMENT / SECRETARY /
+PRESIDENT / VICE_PRESIDENT / SPORTS_DIRECTOR` — permission defaults mirrored
+in `src/types.ts` + `lib/backend/permissions.ts`, per-user overrides in
+`app_users.permissions` jsonb. Non-technical users: every change ships as a
+zip they extract into their GitHub Desktop clone, commit, push — Vercel
+deploys automatically.
 
 ## 2. Architecture
 
@@ -38,9 +43,11 @@ function. `vercel.json` rewrites `/api/(.*)` → `/api/router?_route=$1`.
 
 **Database tables (schema public):** `settings`, `app_users`, `members`,
 `transactions`, `audit_log`, `otp_codes`, `receipt_counters`,
-`member_submissions`, `site_content`, `inquiries`. Schema in
-`supabase/schema.sql`; one-off repair scripts in `supabase/fix-login.sql`,
-`supabase/fix-grants.sql`.
+`member_submissions`, `site_content`, `inquiries` + **Phase D (2026-12-05 e):**
+`merch_orders`, `merch_events`, `club_documents`, `players`,
+`player_contracts`, `matches`, `match_selections`, `match_stats`, `injuries`;
+private storage buckets `payment-proofs` + `club-documents`. Apply
+`supabase/migration-phase-d.sql` (idempotent, also merged into schema.sql).
 
 **Environment variables (Vercel → Settings → Environment Variables; the
 Supabase trio in ALL environments, the email vars in PRODUCTION only):**
@@ -191,6 +198,73 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 ```
 
 ## 7. Session Log
+
+### 2026-12-05 (e) — Phase D BUILT: merch desk, 10 roles, club documents, squad, exec summary, privacy
+- Did: FULL build in one pass (owner asked for everything at once).
+  BACKEND: merch order lifecycle (`merch_orders`/`merch_events`, MER-2026
+  numbering via next_receipt_number) with member endpoints
+  (`/api/me/merch-orders*`: create+proof / list / proof / cancel) and staff
+  endpoints (`/api/admin/merch/*`: list, detail, proof signed-URL,
+  approve/reject/ready/deliver/cancel, analytics, supplier-payment locked to
+  category "Merchandise Production"). Approve AUTO-ISSUES the SB receipt
+  (category "Merchandise", excluded from member dues totals in mePayments).
+  Emails: sendMerchMemberEmail (placed/proof_received/approved/rejected/ready/
+  delivered) + buildMerchStaffAlert → notifyStaffRoles (TREASURER/OWNER or
+  PROCUREMENT). Club documents (upload/list/soft-delete/signed download,
+  canManageDocuments; read = secretary/president/VP/admin). Squad (players/
+  contracts/matches/selection/stats/injuries, canManageSquad). Exec summary
+  (`/api/admin/exec-summary`, aggregates only, canViewExecSummary). 6 new
+  roles + 5 new permission flags (both mirrors + ALLOWED_ROLES + UI),
+  university/diaspora-country/consent fields (claim, profile, admin upsert,
+  review), /privacy public page, consent on claim + join-club + merch order,
+  merchPaymentInfo CMS field. PRIVATE buckets payment-proofs/club-documents
+  via lib/backend/storage.ts (data-URL ≤4MB, signed 5-min URLs, audited).
+  FRONTEND: MerchOrdersView, ClubDocumentsView, SquadView, ExecSummaryView,
+  PrivacyPage; MerchandisePage rewritten (member OTP sign-in → order sheet:
+  shirt name/number/location/reference/proof/consent → MER number + My orders
+  w/ timeline, re-upload, cancel); MemberPortalPage gains university/country/
+  consent + claim lookup; MembersView university/country fields + directory
+  chip (exec roles read-only via canEditMembers=false); UserManagementView 10
+  roles + Phase D permission checkboxes; WebsiteCmsView payment-instructions
+  textarea; GenerateReceiptView adds "Merchandise Production" category;
+  Sidebar/App routing for merch/documents/squad/exec tabs. DB:
+  `supabase/migration-phase-d.sql` (idempotent; also merged into schema.sql).
+- Why: owner's Phase D request (manual payment-proof merch flow ending at
+  DELIVERED, treasurer approval, procurement fulfilment + profit analytics,
+  new roles incl. read-only execs, documents office, squad management,
+  universities-only registration w/ diaspora, DPPA/CMA compliance).
+- Verified: `npx tsc --noEmit` clean; `npm test` **56/56** (was 38; +merch
+  logic + Phase D RBAC); api/router.js rebuilt 293 kb (grep-verified markers);
+  `scripts/test-generated-router.js` **9/9**.
+- Deploy: zip `basimbuzi-phase-d.zip` → extract into repo root → owner runs
+  `supabase/migration-phase-d.sql` in Supabase SQL Editor FIRST → commit →
+  push. No new env vars. See IMPLEMENTATION-GUIDE.md (10 steps) +
+  BREACH-RUNBOOK.md; PHASE-D-PLAN.md is the design reference.
+- Next: owner assigns the 6 new roles; fills merch payment info + kit
+  prices; rotate Supabase service key + SESSION_SECRET (standing item);
+  PDPO registration (legal, owner); later: chapters field, retention job,
+  member data-export/anonymize, player photos.
+
+### 2026-12-05 (d) — Phase D plan written (merch, roles, squad, documents, privacy) — NO code yet
+- Did: full codebase exploration (roles/registration/merch/expenses/email/DB)
+  + Uganda DPPA 2019 / Computer Misuse Act research → wrote `PHASE-D-PLAN.md`
+  (repo root). Covers: manual payment-proof merch flow (order → treasurer
+  approval → procurement delivery, statuses ending at DELIVERED, MER-2026
+  numbering via next_receipt_number), auto SB receipt on approval, supplier
+  payments through the existing EXP ledger ("Merchandise Production"
+  category), 6 new roles (TREASURER, PROCUREMENT, SECRETARY, PRESIDENT,
+  VICE_PRESIDENT, SPORTS_DIRECTOR) + 5 new permission flags + tab visibility
+  matrix, Club Documents tab, Squad tab (players/contracts/matches/stats/
+  injuries), Executive Summary spec, registration chapter/university/country
+  + consent, DPPA compliance checklist (incl. PDPO registration action),
+  UI direction, 4-phase delivery on `feature/phase-d-merch-roles`.
+- Why: owner requested planning-first for the heavy Phase D expansion; plan
+  must be approved and 5 open questions answered before building.
+- Verified: plan file 602 lines, facts cross-checked against schema.sql,
+  permissions.ts, handlers, router smoke docs (no code changed in this step).
+- Deploy: nothing deployed. Next: owner reviews PHASE-D-PLAN.md §12, then
+  Phase 0 begins on the new branch (migration + role matrix + registration +
+  consent/privacy page + key rotation).
 
 ### 2026-12-05 (c) — Email templates restyled to the club crest brand (navy/gold)
 - Did: `lib/backend/email.ts` templates redesigned to the owner's receipt

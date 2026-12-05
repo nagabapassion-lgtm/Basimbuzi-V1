@@ -147,6 +147,61 @@ describe('User Permissions & RBAC Tests', () => {
     assert.strictEqual(perms.canManageUsers, false);
     assert.strictEqual(perms.canEditSettings, false);
     assert.strictEqual(perms.canEditMembers, false);
+    assert.strictEqual(perms.canApproveMerchPayments, false);
+    assert.strictEqual(perms.canManageSquad, false);
+  });
+
+  // --- Phase D roles -------------------------------------------------------
+
+  test('Treasurer verifies merch payments and sees reports but cannot delete transactions', () => {
+    const treasurer: User = { name: 'T', email: 't@scbasimbuzi.org', role: 'TREASURER', status: 'ACTIVE', createdAt: '2026-01-01' };
+    const perms = resolveUserPermissions(treasurer);
+    assert.strictEqual(perms.canApproveMerchPayments, true);
+    assert.strictEqual(perms.canViewReports, true);
+    assert.strictEqual(perms.canEditMembers, true);
+    assert.strictEqual(perms.canDeleteTransactions, false);
+    assert.strictEqual(perms.canFulfilMerch, false);
+    assert.strictEqual(perms.canManageUsers, false);
+  });
+
+  test('Procurement fulfils merch but cannot issue general receipts or approve payments', () => {
+    const procurement: User = { name: 'P', email: 'p@scbasimbuzi.org', role: 'PROCUREMENT', status: 'ACTIVE', createdAt: '2026-01-01' };
+    const perms = resolveUserPermissions(procurement);
+    assert.strictEqual(perms.canFulfilMerch, true);
+    assert.strictEqual(perms.canApproveMerchPayments, false);
+    assert.strictEqual(perms.canIssueReceipts, false);
+    assert.strictEqual(perms.canEditMembers, false);
+  });
+
+  test('Secretary keeps the register and the documents office', () => {
+    const secretary: User = { name: 'S', email: 's@scbasimbuzi.org', role: 'SECRETARY', status: 'ACTIVE', createdAt: '2026-01-01' };
+    const perms = resolveUserPermissions(secretary);
+    assert.strictEqual(perms.canManageDocuments, true);
+    assert.strictEqual(perms.canEditMembers, true);
+    assert.strictEqual(perms.canApproveMerchPayments, false);
+    assert.strictEqual(perms.canManageSquad, false);
+  });
+
+  test('President and Vice President are read-only with executive summary access', () => {
+    for (const role of ['PRESIDENT', 'VICE_PRESIDENT'] as const) {
+      const exec: User = { name: role, email: `${role.toLowerCase()}@scbasimbuzi.org`, role, status: 'ACTIVE', createdAt: '2026-01-01' };
+      const perms = resolveUserPermissions(exec);
+      assert.strictEqual(perms.canViewExecSummary, true);
+      assert.strictEqual(perms.canIssueReceipts, false);
+      assert.strictEqual(perms.canDeleteTransactions, false);
+      assert.strictEqual(perms.canEditMembers, false);
+      assert.strictEqual(perms.canApproveMerchPayments, false);
+      assert.strictEqual(perms.canManageSquad, false);
+    }
+  });
+
+  test('Sports director manages the squad only', () => {
+    const director: User = { name: 'SD', email: 'sd@scbasimbuzi.org', role: 'SPORTS_DIRECTOR', status: 'ACTIVE', createdAt: '2026-01-01' };
+    const perms = resolveUserPermissions(director);
+    assert.strictEqual(perms.canManageSquad, true);
+    assert.strictEqual(perms.canIssueReceipts, false);
+    assert.strictEqual(perms.canEditMembers, false);
+    assert.strictEqual(perms.canApproveMerchPayments, false);
   });
 });
 

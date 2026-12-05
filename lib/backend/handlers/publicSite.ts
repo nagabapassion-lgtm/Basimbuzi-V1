@@ -120,7 +120,8 @@ const DEFAULT_PUBLIC_SITE = {
       sizes: ['S', 'M', 'L', 'XL', 'XXL'],
       inStock: true
     }
-  ]
+  ],
+  merchPaymentInfo: ''
 };
 
 const normalizeSiteShape = (parsed: any) => ({
@@ -238,6 +239,8 @@ export const savePublicSite = async (ctx: HandlerCtx): Promise<HandlerResult> =>
           inStock: m?.inStock !== false
         }))
       : DEFAULT_PUBLIC_SITE.merch;
+    // Payment instructions shown on the merch order form (MoMo/bank details).
+    const merchPaymentInfo = String(incoming.merchPaymentInfo ?? DEFAULT_PUBLIC_SITE.merchPaymentInfo).trim().slice(0, 600);
 
     const sanitizedContent = {
       heroHeadline: String(incoming.heroHeadline || DEFAULT_PUBLIC_SITE.heroHeadline).trim().slice(0, 180),
@@ -253,6 +256,7 @@ export const savePublicSite = async (ctx: HandlerCtx): Promise<HandlerResult> =>
       news: sanitizedNews,
       fixtures: sanitizedFixtures,
       merch: sanitizedMerch,
+      merchPaymentInfo,
       updatedAt: new Date().toISOString(),
       updatedBy: operator.email
     };
@@ -338,6 +342,7 @@ export const submitInquiry = async (ctx: HandlerCtx): Promise<HandlerResult> => 
     const cleanPhone = String(phone || '').trim();
     const cleanEmail = String(email || '').trim().toLowerCase();
     const cleanMessage = String(message || '').trim();
+    const consentAccepted = ctx.body?.consentAccepted === true;
     const allowedInterests = new Set(['Membership', 'Academy', 'Sponsorship', 'Merchandise', 'General']);
 
     if (cleanName.length < 2 || cleanName.length > 100) {
@@ -359,6 +364,7 @@ export const submitInquiry = async (ctx: HandlerCtx): Promise<HandlerResult> => 
       interest: allowedInterests.has(interest) ? interest : 'Membership',
       message: cleanMessage.slice(0, 1000),
       status: 'NEW',
+      consent_accepted: consentAccepted,
       created_at: new Date().toISOString()
     };
     const { data, error } = await getDb().from('inquiries').insert(row).select().single();

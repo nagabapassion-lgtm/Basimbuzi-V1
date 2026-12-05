@@ -365,6 +365,8 @@ export const upsertMember = async (ctx: HandlerCtx): Promise<HandlerResult> => {
     const cleanGender = normalizeMemberGender(incoming.gender);
     const cleanSchool = normalizeMemberSchool(incoming.school, incoming.otherSchool);
     const cleanHouse = normalizeMemberHouse(incoming.house, cleanSchool);
+    const cleanUniversity = String(incoming.university || '').trim().slice(0, 80);
+    const cleanCountry = String(incoming.country || '').trim().slice(0, 60) || 'Uganda';
     const nowIso = new Date().toISOString();
 
     const memberRows = await loadMemberRows();
@@ -438,6 +440,8 @@ export const upsertMember = async (ctx: HandlerCtx): Promise<HandlerResult> => {
           ? cleanHouse
           : normalizeMemberHouse(existing.house, nextSchool)
         : '';
+      const nextUniversity = incoming.university !== undefined ? cleanUniversity : String(existing.university || '');
+      const nextCountry = incoming.country !== undefined ? cleanCountry : String(existing.country || 'Uganda') || 'Uganda';
 
       const updatedRecord = {
         ...existing,
@@ -448,6 +452,8 @@ export const upsertMember = async (ctx: HandlerCtx): Promise<HandlerResult> => {
         gender: nextGender,
         school: nextSchool,
         house: nextHouse,
+        university: nextUniversity,
+        country: nextCountry,
         expectedTargetUgx: totals.expectedTargetUgx,
         totalContributed: totals.totalContributed,
         remainingUgx: totals.remainingUgx,
@@ -468,6 +474,8 @@ export const upsertMember = async (ctx: HandlerCtx): Promise<HandlerResult> => {
             gender: nextGender,
             school: nextSchool,
             house: nextHouse,
+            university: nextUniversity,
+            country: nextCountry,
             expected_target_ugx: totals.expectedTargetUgx,
             total_contributed: totals.totalContributed,
             remaining_ugx: totals.remainingUgx,
@@ -520,6 +528,8 @@ export const upsertMember = async (ctx: HandlerCtx): Promise<HandlerResult> => {
       gender: cleanGender,
       school: cleanSchool,
       house: cleanHouse,
+      university: cleanUniversity,
+      country: cleanCountry,
       preNllPaid: 0,
       spotPaid: 0,
       paidAfter: 0,
@@ -549,6 +559,8 @@ export const upsertMember = async (ctx: HandlerCtx): Promise<HandlerResult> => {
         gender: cleanGender,
         school: cleanSchool,
         house: cleanHouse,
+        university: cleanUniversity,
+        country: cleanCountry,
         expected_target_ugx: newExpectedTarget,
         remaining_ugx: newExpectedTarget,
         dues_status: newRecord.duesStatus,
@@ -1001,6 +1013,8 @@ export const reviewSubmission = async (ctx: HandlerCtx): Promise<HandlerResult> 
       const cleanSchool = normalizeMemberSchool(sub.submitted_school || member.school);
       const cleanGender = normalizeMemberGender(sub.submitted_gender || member.gender);
       const cleanHouse = normalizeMemberHouse(sub.submitted_house || member.house, cleanSchool);
+      const cleanUniversity = String(sub.submitted_university || member.university || '').trim().slice(0, 80);
+      const cleanCountry = String(sub.submitted_country || member.country || 'Uganda').trim().slice(0, 60) || 'Uganda';
       const nextTarget = resolveMemberExpectedTarget(member.expectedTargetUgx, cleanGender, prevGender);
       const histPaid = Math.max(0, Number(member.historicalPaid ?? member.totalContributed) || 0);
       const livePaid = Math.max(0, Number(member.livePaid) || 0);
@@ -1014,6 +1028,8 @@ export const reviewSubmission = async (ctx: HandlerCtx): Promise<HandlerResult> 
         gender: cleanGender,
         school: cleanSchool,
         house: cleanHouse,
+        university: cleanUniversity,
+        country: cleanCountry,
         expectedTargetUgx: nextTarget,
         remainingUgx: nextTarget > 0 ? Math.max(0, nextTarget - totalContributed) : 0,
         duesStatus: computeDuesStatus(totalContributed, nextTarget),
@@ -1035,6 +1051,8 @@ export const reviewSubmission = async (ctx: HandlerCtx): Promise<HandlerResult> 
             gender: cleanGender,
             school: cleanSchool,
             house: cleanHouse,
+            university: cleanUniversity,
+            country: cleanCountry,
             expected_target_ugx: nextTarget,
             remaining_ugx: updatedMember.remainingUgx,
             dues_status: updatedMember.duesStatus,

@@ -80,6 +80,7 @@ const DEFAULT_EXPENSE_CATEGORIES = [
   'Pitch Hire & Facilities',
   'Match Day & Referees',
   'Equipment & Kits',
+  'Merchandise Production',
   'Transport & Logistics',
   'Player Refreshments & Meals',
   'Medical & First Aid',

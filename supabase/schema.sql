@@ -13,7 +13,7 @@ create table if not exists public.app_users (
   id          uuid primary key references auth.users(id) on delete cascade,
   email       text unique not null,
   name        text not null default '',
-  role        text not null default 'ISSUER' check (role in ('OWNER','ADMIN','ISSUER','MEDIA')),
+  role        text not null default 'ISSUER' check (role in ('OWNER','ADMIN','ISSUER','MEDIA','TREASURER','PROCUREMENT','SECRETARY','PRESIDENT','VICE_PRESIDENT','SPORTS_DIRECTOR')),
   status      text not null default 'ACTIVE' check (status in ('ACTIVE','INACTIVE')),
   permissions jsonb,
   created_at  timestamptz not null default now()
@@ -105,6 +105,10 @@ create table if not exists public.members (
   gender              text not null default '',
   school              text not null default '',
   house               text not null default '',
+  university          text not null default '',
+  country             text not null default 'Uganda',
+  consent_version     text not null default '',
+  consent_at          timestamptz,
   role                text not null default '',     -- player / supporter / exec etc.
   status              text not null default '',
   last_payment_date   text not null default '',
@@ -145,6 +149,9 @@ create table if not exists public.member_submissions (
   submitted_gender  text not null default '',
   submitted_school  text not null default '',
   submitted_house   text not null default '',
+  submitted_university text not null default '',
+  submitted_country    text not null default 'Uganda',
+  consent_accepted  boolean not null default false,
   pre_nll_paid      numeric(14,2) not null default 0,
   spot_paid         numeric(14,2) not null default 0,
   paid_after        numeric(14,2) not null default 0,
@@ -237,6 +244,168 @@ alter table public.audit_log           enable row level security;
 alter table public.site_content        enable row level security;
 alter table public.inquiries           enable row level security;
 alter table public.otp_codes           enable row level security;
+
+-- ---------------------------------------------------------------------
+-- 14. MERCH ORDER LIFECYCLE (Phase D) — full definitions in
+--     migration-phase-d.sql (identical, idempotent).
+-- ---------------------------------------------------------------------
+create table if not exists public.merch_orders (
+  id                text primary key,
+  member_id         text not null,
+  member_name       text not null default '',
+  member_email      text not null default '',
+  member_phone      text not null default '',
+  item_id           text not null default '',
+  item_name         text not null default '',
+  size              text not null default '',
+  shirt_name        text not null default '',
+  shirt_number      int not null default 0,
+  price_ugx         numeric(14,2) not null default 0 check (price_ugx >= 0),
+  status            text not null default 'PLACED' check (status in
+                    ('PLACED','PAYMENT_SUBMITTED','PAYMENT_APPROVED','READY','DELIVERED','REJECTED','CANCELLED')),
+  payment_reference text not null default '',
+  location          text not null default '',
+  notes             text not null default '',
+  proof_path        text not null default '',
+  proof_uploaded_at timestamptz,
+  rejection_reason  text not null default '',
+  approved_by       text,
+  approved_at       timestamptz,
+  ready_by          text,
+  ready_at          timestamptz,
+  delivered_by      text,
+  delivered_at      timestamptz,
+  delivery_note     text not null default '',
+  cancelled_by      text,
+  cancel_reason     text not null default '',
+  receipt_number    text,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now()
+);
+create index if not exists idx_merch_orders_status  on public.merch_orders (status);
+create index if not exists idx_merch_orders_member  on public.merch_orders (member_id);
+create index if not exists idx_merch_orders_created on public.merch_orders (created_at desc);
+
+create table if not exists public.merch_events (
+  id          bigint generated always as identity primary key,
+  order_id    text not null,
+  actor_email text not null default '',
+  from_status text not null default '',
+  to_status   text not null default '',
+  note        text not null default '',
+  created_at  timestamptz not null default now()
+);
+create index if not exists idx_merch_events_order on public.merch_events (order_id, created_at);
+
+-- 15. CLUB DOCUMENTS (private bucket, soft delete)
+create table if not exists public.club_documents (
+  id           text primary key,
+  title        text not null,
+  category     text not null default 'OTHER' check (category in ('MINUTES','CONTRACT','POLICY','FINANCE','OTHER')),
+  meeting_date text not null default '',
+  file_path    text not null default '',
+  file_name    text not null default '',
+  file_size    int not null default 0,
+  notes        text not null default '',
+  uploaded_by  text not null default '',
+  uploaded_at  timestamptz not null default now(),
+  deleted_at   timestamptz
+);
+create index if not exists idx_club_docs_uploaded on public.club_documents (uploaded_at desc);
+
+-- 16. SQUAD (players, contracts, gameweeks, selection, stats, injuries)
+create table if not exists public.players (
+  id            text primary key,
+  member_id     text,
+  full_name     text not null,
+  position      text not null default '' check (position in ('GK','DF','MF','FW','')),
+  jersey_number int,
+  dob           text not null default '',
+  status        text not null default 'ACTIVE' check (status in ('ACTIVE','INJURED','SUSPENDED','LEFT')),
+  joined_at     timestamptz,
+  left_at       timestamptz,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists idx_players_name on public.players (full_name);
+
+create table if not exists public.player_contracts (
+  id          bigint generated always as identity primary key,
+  player_id   text not null,
+  kind        text not null default 'SIGNING' check (kind in ('SIGNING','TRIAL','RENEWAL')),
+  signed_on   text not null default '',
+  expires_on  text not null default '',
+  notes       text not null default '',
+  created_at  timestamptz not null default now()
+);
+create index if not exists idx_player_contracts_player on public.player_contracts (player_id);
+
+create table if not exists public.matches (
+  id          text primary key,
+  gameweek    int,
+  opponent    text not null default '',
+  competition text not null default '',
+  kickoff_at  timestamptz,
+  venue       text not null default '',
+  our_score   int,
+  their_score int,
+  status      text not null default 'SCHEDULED' check (status in ('SCHEDULED','COMPLETED','CANCELLED')),
+  created_by  text not null default '',
+  created_at  timestamptz not null default now()
+);
+create index if not exists idx_matches_kickoff on public.matches (kickoff_at desc);
+
+create table if not exists public.match_selections (
+  id        bigint generated always as identity primary key,
+  match_id  text not null,
+  player_id text not null,
+  role      text not null default 'BENCH' check (role in ('STARTER','BENCH','RESERVE')),
+  unique (match_id, player_id)
+);
+
+create table if not exists public.match_stats (
+  id        bigint generated always as identity primary key,
+  match_id  text not null,
+  player_id text not null,
+  goals     int not null default 0 check (goals >= 0),
+  assists   int not null default 0 check (assists >= 0),
+  yellow    int not null default 0 check (yellow >= 0),
+  red       int not null default 0 check (red >= 0),
+  minutes   int not null default 0 check (minutes >= 0),
+  note      text not null default '',
+  unique (match_id, player_id)
+);
+create index if not exists idx_match_stats_player on public.match_stats (player_id);
+
+create table if not exists public.injuries (
+  id                  bigint generated always as identity primary key,
+  player_id           text not null,
+  description         text not null default '',
+  started_on          text not null default '',
+  expected_return_on  text not null default '',
+  cleared_on          text,
+  status              text not null default 'OPEN' check (status in ('OPEN','CLEARED')),
+  created_at          timestamptz not null default now()
+);
+create index if not exists idx_injuries_player on public.injuries (player_id, status);
+
+-- 17. PRIVATE STORAGE BUCKETS (payment proofs + club documents)
+insert into storage.buckets (id, name, public)
+values ('payment-proofs','payment-proofs', false)
+on conflict (id) do nothing;
+insert into storage.buckets (id, name, public)
+values ('club-documents','club-documents', false)
+on conflict (id) do nothing;
+
+alter table public.merch_orders       enable row level security;
+alter table public.merch_events       enable row level security;
+alter table public.club_documents     enable row level security;
+alter table public.players            enable row level security;
+alter table public.player_contracts   enable row level security;
+alter table public.matches            enable row level security;
+alter table public.match_selections   enable row level security;
+alter table public.match_stats        enable row level security;
+alter table public.injuries           enable row level security;
 
 -- ---------------------------------------------------------------------
 -- 13. SERVER PRIVILEGES (service_role)

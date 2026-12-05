@@ -92,6 +92,8 @@ const fetchRegisteredMemberData = async (
     const type = String(tx?.type || 'INFLOW').toUpperCase();
     const status = String(tx?.payment_status || 'COMPLETED').toUpperCase();
     if (type === 'OUTFLOW' || rec.startsWith('EXP-') || status === 'CANCELLED') continue;
+    // Merch purchases are NOT season dues — never count them toward the target.
+    if (String(tx?.category || '').trim() === 'Merchandise') continue;
     if (covered.has(rec)) continue;
 
     const rawEm = String(tx?.email || '').trim().toLowerCase();
@@ -485,6 +487,8 @@ export const meClaimLookup = async (ctx: HandlerCtx): Promise<HandlerResult> => 
         gender: normalizeMemberGender(member.gender),
         school: claimSchool,
         house: normalizeMemberHouse(member.house, claimSchool),
+        university: String(member.university || ''),
+        country: String(member.country || 'Uganda'),
         preNllPaid: Math.max(0, Number(member.pre_nll_paid) || 0),
         spotPaid: Math.max(0, Number(member.spot_paid) || 0),
         paidAfter: Math.max(0, Number(member.paid_after) || 0),
@@ -526,6 +530,9 @@ export const meClaimSubmit = async (ctx: HandlerCtx): Promise<HandlerResult> => 
     const submittedGender = normalizeMemberGender(ctx.body?.gender);
     const submittedSchool = normalizeMemberSchool(ctx.body?.school, ctx.body?.otherSchool);
     const submittedHouse = normalizeMemberHouse(ctx.body?.house, submittedSchool);
+    const submittedUniversity = String(ctx.body?.university || '').trim().slice(0, 80);
+    const submittedCountry = String(ctx.body?.country || '').trim().slice(0, 60) || 'Uganda';
+    const consentAccepted = ctx.body?.consentAccepted === true;
 
     if (submittedName.length < 2) {
       return fail(400, { success: false, error: 'Enter your full name.' });
@@ -588,6 +595,9 @@ export const meClaimSubmit = async (ctx: HandlerCtx): Promise<HandlerResult> => 
       submitted_gender: submittedGender,
       submitted_school: submittedSchool,
       submitted_house: submittedHouse,
+      submitted_university: submittedUniversity,
+      submitted_country: submittedCountry,
+      consent_accepted: consentAccepted,
       pre_nll_paid: Math.max(0, Number(targetMember.preNllPaid) || 0),
       spot_paid: Math.max(0, Number(targetMember.spotPaid) || 0),
       paid_after: Math.max(0, Number(targetMember.paidAfter) || 0),
@@ -632,6 +642,9 @@ export const meUpdateProfile = async (ctx: HandlerCtx): Promise<HandlerResult> =
     const cleanGender = normalizeMemberGender(ctx.body?.gender);
     const cleanSchool = normalizeMemberSchool(ctx.body?.school, ctx.body?.otherSchool);
     const cleanHouse = normalizeMemberHouse(ctx.body?.house, cleanSchool);
+    const cleanUniversity = String(ctx.body?.university || '').trim().slice(0, 80);
+    const cleanCountry = String(ctx.body?.country || '').trim().slice(0, 60) || 'Uganda';
+    const consentAccepted = ctx.body?.consentAccepted === true;
 
     if (cleanName.length < 2) {
       return fail(400, { success: false, error: 'Full name is required.' });
@@ -671,6 +684,8 @@ export const meUpdateProfile = async (ctx: HandlerCtx): Promise<HandlerResult> =
         gender: cleanGender,
         school: cleanSchool,
         house: cleanHouse,
+        university: cleanUniversity,
+        country: cleanCountry,
         expectedTargetUgx: nextTarget,
         remainingUgx: nextTarget > 0 ? Math.max(0, nextTarget - totalContributed) : 0,
         duesStatus: computeDuesStatus(totalContributed, nextTarget),
@@ -689,10 +704,14 @@ export const meUpdateProfile = async (ctx: HandlerCtx): Promise<HandlerResult> =
             gender: cleanGender,
             school: cleanSchool,
             house: cleanHouse,
+            university: cleanUniversity,
+            country: cleanCountry,
             expected_target_ugx: nextTarget,
             remaining_ugx: savedRecord.remainingUgx,
             dues_status: savedRecord.duesStatus,
             profile_status: savedRecord.profileStatus,
+            consent_version: consentAccepted ? '2026-12' : undefined,
+            consent_at: consentAccepted ? nowIso : undefined,
             updated_at: nowIso
           },
           { onConflict: 'id' }
@@ -720,6 +739,8 @@ export const meUpdateProfile = async (ctx: HandlerCtx): Promise<HandlerResult> =
         gender: cleanGender,
         school: cleanSchool,
         house: cleanHouse,
+        university: cleanUniversity,
+        country: cleanCountry,
         preNllPaid: 0,
         spotPaid: 0,
         paidAfter: 0,
@@ -752,10 +773,14 @@ export const meUpdateProfile = async (ctx: HandlerCtx): Promise<HandlerResult> =
           gender: cleanGender,
           school: cleanSchool,
           house: cleanHouse,
+          university: cleanUniversity,
+          country: cleanCountry,
           expected_target_ugx: standardTarget,
           remaining_ugx: standardTarget,
           dues_status: savedRecord.duesStatus,
           profile_status: savedRecord.profileStatus,
+          consent_version: consentAccepted ? '2026-12' : undefined,
+          consent_at: consentAccepted ? nowIso : undefined,
           payment_count: 0,
           source: 'LIVE_RECEIPT',
           created_at: nowIso,

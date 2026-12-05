@@ -17,6 +17,7 @@ import {
   resolveSchoolFormState,
   SCHOOL_PRESET_OPTIONS
 } from '../../utils/memberImport';
+import { COUNTRY_OPTIONS, UNIVERSITY_DIASPORA, UNIVERSITY_OPTIONS, UNIVERSITY_OTHER } from '../../constants/club';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -65,7 +66,11 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
     gender: '' as '' | MemberGender,
     schoolChoice: '' as '' | MemberSchoolPreset,
     otherSchool: '',
-    house: ''
+    house: '',
+    university: '',
+    otherUniversity: '',
+    country: 'Uganda',
+    consent: false
   });
   const [claimSubmitting, setClaimSubmitting] = useState(false);
   const [claimSubmittedMsg, setClaimSubmittedMsg] = useState<string | null>(null);
@@ -94,7 +99,10 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
     gender: '' as '' | MemberGender,
     schoolChoice: '' as '' | MemberSchoolPreset,
     otherSchool: '',
-    house: ''
+    house: '',
+    university: '',
+    otherUniversity: '',
+    country: 'Uganda'
   });
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMessage, setProfileMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -123,7 +131,11 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
           gender: normalizeMemberGender(res.data.gender),
           schoolChoice: resolvedSchool.schoolChoice,
           otherSchool: resolvedSchool.otherSchool,
-          house: normalizeMemberHouse(res.data.house, res.data.school)
+          house: normalizeMemberHouse(res.data.house, res.data.school),
+          university: res.data.university || '',
+          otherUniversity: '',
+          country: res.data.country || 'Uganda',
+          consent: false
         });
       } else {
         setClaimError(res.error || 'This profile update link is invalid or has expired.');
@@ -166,7 +178,10 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
         gender: normalizeMemberGender(data.memberProfile?.gender),
         schoolChoice: resolvedSchool.schoolChoice,
         otherSchool: resolvedSchool.otherSchool,
-        house: normalizeMemberHouse(data.memberProfile?.house, data.memberProfile?.school)
+        house: normalizeMemberHouse(data.memberProfile?.house, data.memberProfile?.school),
+        university: (data.memberProfile as any)?.university || '',
+        otherUniversity: '',
+        country: (data.memberProfile as any)?.country || 'Uganda'
       });
     },
     [handleSignOut]
@@ -203,6 +218,24 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
       setClaimError(`Please select your house at ${claimForm.schoolChoice}.`);
       return;
     }
+    if (!claimForm.university) {
+      setClaimError('Please select your university / chapter (or Diaspora).');
+      return;
+    }
+    if (claimForm.university === UNIVERSITY_OTHER && !claimForm.otherUniversity.trim()) {
+      setClaimError('Please enter the name of your university.');
+      return;
+    }
+    if (claimForm.university === UNIVERSITY_DIASPORA && !claimForm.country.trim()) {
+      setClaimError('Please select the country you live in.');
+      return;
+    }
+    if (!claimForm.consent) {
+      setClaimError('Please agree to the Privacy Notice so we can store your details.');
+      return;
+    }
+    const resolvedUniversity =
+      claimForm.university === UNIVERSITY_OTHER ? claimForm.otherUniversity.trim() : claimForm.university;
 
     setClaimSubmitting(true);
     const res = await publicSiteService.submitClaimProfile(claimToken, {
@@ -212,7 +245,10 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
       address: claimForm.address,
       gender: claimForm.gender,
       school: resolvedSchool,
-      house: resolvedHouse
+      house: resolvedHouse,
+      university: resolvedUniversity,
+      country: claimForm.university === UNIVERSITY_DIASPORA ? claimForm.country : 'Uganda',
+      consentAccepted: claimForm.consent
     });
     setClaimSubmitting(false);
 
@@ -256,13 +292,17 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
     }
 
     setSavingProfile(true);
+    const resolvedUniversity =
+      profileForm.university === UNIVERSITY_OTHER ? profileForm.otherUniversity.trim() : profileForm.university;
     const res = await publicSiteService.updateMyProfile(session.token, {
       fullName: profileForm.fullName,
       phone: profileForm.phone,
       address: profileForm.address,
       gender: profileForm.gender,
       school: resolvedSchool,
-      house: resolvedHouse
+      house: resolvedHouse,
+      university: resolvedUniversity,
+      country: profileForm.university === UNIVERSITY_DIASPORA ? profileForm.country : 'Uganda'
     });
     setSavingProfile(false);
 
@@ -593,6 +633,73 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
                     </select>
                   </div>
                 )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    University / Chapter *
+                  </label>
+                  <select
+                    required
+                    value={claimForm.university}
+                    onChange={e => setClaimForm({ ...claimForm, university: e.target.value, otherUniversity: e.target.value === UNIVERSITY_OTHER ? claimForm.otherUniversity : '' })}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                  >
+                    <option value="">Select your university / chapter...</option>
+                    {UNIVERSITY_OPTIONS.map(opt => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {claimForm.university === UNIVERSITY_OTHER && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      Enter Name of University *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={claimForm.otherUniversity}
+                      onChange={e => setClaimForm({ ...claimForm, otherUniversity: e.target.value })}
+                      placeholder="Enter your university name"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                )}
+
+                {claimForm.university === UNIVERSITY_DIASPORA && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      Country of Residence *
+                    </label>
+                    <select
+                      required
+                      value={claimForm.country}
+                      onChange={e => setClaimForm({ ...claimForm, country: e.target.value })}
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                    >
+                      {COUNTRY_OPTIONS.map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <label className="flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={claimForm.consent}
+                    onChange={e => setClaimForm({ ...claimForm, consent: e.target.checked })}
+                    className="mt-0.5 cursor-pointer"
+                  />
+                  <span>
+                    I agree to the{' '}
+                    <a href="/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-700 dark:text-blue-400 underline">
+                      SC Basimbuzi Privacy Notice
+                    </a>{' '}
+                    covering how my details are collected, used and stored (Uganda Data Protection and Privacy Act, 2019). *
+                  </span>
+                </label>
 
                 <button
                   type="submit"
@@ -966,6 +1073,48 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
                         <option key={h} value={h}>
                           {h}
                         </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">University / Chapter</label>
+                  <select
+                    value={profileForm.university}
+                    onChange={e => setProfileForm({ ...profileForm, university: e.target.value, otherUniversity: e.target.value === UNIVERSITY_OTHER ? profileForm.otherUniversity : '' })}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                  >
+                    <option value="">Select your university / chapter...</option>
+                    {UNIVERSITY_OPTIONS.map(opt => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {profileForm.university === UNIVERSITY_OTHER && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Enter Name of University</label>
+                    <input
+                      type="text"
+                      value={profileForm.otherUniversity}
+                      onChange={e => setProfileForm({ ...profileForm, otherUniversity: e.target.value })}
+                      placeholder="Enter your university name"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                )}
+
+                {profileForm.university === UNIVERSITY_DIASPORA && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Country of Residence</label>
+                    <select
+                      value={profileForm.country}
+                      onChange={e => setProfileForm({ ...profileForm, country: e.target.value })}
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                    >
+                      {COUNTRY_OPTIONS.map(c => (
+                        <option key={c} value={c}>{c}</option>
                       ))}
                     </select>
                   </div>

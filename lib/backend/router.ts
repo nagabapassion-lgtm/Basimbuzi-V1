@@ -8,6 +8,40 @@ import { getSettingsHandler, saveSettingsHandler } from './handlers/settings';
 import { getPublicSite, listInquiries, savePublicSite, submitInquiry, updateInquiryStatus, uploadImage } from './handlers/publicSite';
 import { claimLink, importCsv, listMembers, mergeMembers, reconcileLedger, reviewSubmission, upsertMember } from './handlers/members';
 import { meClaimLookup, meClaimSubmit, mePayments, meSendCode, meUpdateProfile, meVerifyCode, meVerifyReceipt } from './handlers/me';
+import { fail } from './types';
+import {
+  adminApproveOrder,
+  adminCancelOrder,
+  adminDeliverOrder,
+  adminListOrders,
+  adminMerchAnalytics,
+  adminOrderDetail,
+  adminProofUrl,
+  adminReadyOrder,
+  adminRejectOrder,
+  adminSupplierPayment,
+  meCancelOrder,
+  meCreateOrder,
+  meListMyOrders,
+  meUploadProof
+} from './handlers/merch';
+import { deleteDocument, documentFileUrl, listDocuments, uploadDocument } from './handlers/documents';
+import {
+  addPlayerContract,
+  createInjury,
+  createMatch,
+  createPlayer,
+  listInjuries,
+  listMatches,
+  listPlayers,
+  matchDetail,
+  saveMatchSelection,
+  saveMatchStats,
+  updateInjury,
+  updateMatch,
+  updatePlayer
+} from './handlers/squad';
+import { execSummary } from './handlers/exec';
 
 /**
  * Central API route table.
@@ -90,7 +124,43 @@ const routes: RouteDef[] = [
   { segments: ['me', 'send-code'], handle: meSendCode },
   { segments: ['me', 'verify-code'], handle: meVerifyCode },
   { segments: ['me', 'verify-receipt'], handle: meVerifyReceipt },
-  { segments: ['me', 'claim', ':token'], handle: async ctx => (ctx.method === 'POST' ? meClaimSubmit(ctx) : meClaimLookup(ctx)) }
+  { segments: ['me', 'claim', ':token'], handle: async ctx => (ctx.method === 'POST' ? meClaimSubmit(ctx) : meClaimLookup(ctx)) },
+
+  // --- member merch orders (Phase D) ----------------------------------------
+  { segments: ['me', 'merch-orders'], handle: async ctx => (ctx.method === 'POST' ? meCreateOrder(ctx) : meListMyOrders(ctx)) },
+  { segments: ['me', 'merch-orders', ':id', 'proof'], handle: meUploadProof },
+  { segments: ['me', 'merch-orders', ':id', 'cancel'], handle: meCancelOrder },
+
+  // --- merch admin (Phase D) -----------------------------------------------
+  { segments: ['admin', 'merch', 'orders'], handle: adminListOrders },
+  { segments: ['admin', 'merch', 'analytics'], handle: adminMerchAnalytics },
+  { segments: ['admin', 'merch', 'supplier-payment'], handle: adminSupplierPayment },
+  { segments: ['admin', 'merch', 'orders', ':id'], handle: adminOrderDetail },
+  { segments: ['admin', 'merch', 'orders', ':id', 'proof'], handle: adminProofUrl },
+  { segments: ['admin', 'merch', 'orders', ':id', 'approve'], handle: adminApproveOrder },
+  { segments: ['admin', 'merch', 'orders', ':id', 'reject'], handle: adminRejectOrder },
+  { segments: ['admin', 'merch', 'orders', ':id', 'ready'], handle: adminReadyOrder },
+  { segments: ['admin', 'merch', 'orders', ':id', 'deliver'], handle: adminDeliverOrder },
+  { segments: ['admin', 'merch', 'orders', ':id', 'cancel'], handle: adminCancelOrder },
+
+  // --- club documents (Phase D) ----------------------------------------------
+  { segments: ['admin', 'documents'], handle: async ctx => (ctx.method === 'POST' ? uploadDocument(ctx) : listDocuments(ctx)) },
+  { segments: ['admin', 'documents', ':id', 'file'], handle: documentFileUrl },
+  { segments: ['admin', 'documents', ':id', 'delete'], handle: deleteDocument },
+
+  // --- squad management (Phase D) -------------------------------------------
+  { segments: ['admin', 'squad', 'players'], handle: async ctx => (ctx.method === 'POST' ? createPlayer(ctx) : listPlayers(ctx)) },
+  { segments: ['admin', 'squad', 'players', ':id'], handle: async ctx => (ctx.method === 'PATCH' ? updatePlayer(ctx) : fail(405, { success: false, error: 'Use PATCH to update a player.' })) },
+  { segments: ['admin', 'squad', 'players', ':id', 'contracts'], handle: addPlayerContract },
+  { segments: ['admin', 'squad', 'matches'], handle: async ctx => (ctx.method === 'POST' ? createMatch(ctx) : listMatches(ctx)) },
+  { segments: ['admin', 'squad', 'matches', ':id'], handle: async ctx => (ctx.method === 'PATCH' ? updateMatch(ctx) : matchDetail(ctx)) },
+  { segments: ['admin', 'squad', 'matches', ':id', 'selection'], handle: saveMatchSelection },
+  { segments: ['admin', 'squad', 'matches', ':id', 'stats'], handle: saveMatchStats },
+  { segments: ['admin', 'squad', 'injuries'], handle: async ctx => (ctx.method === 'POST' ? createInjury(ctx) : listInjuries(ctx)) },
+  { segments: ['admin', 'squad', 'injuries', ':id'], handle: updateInjury },
+
+  // --- executive summary (Phase D) ------------------------------------------
+  { segments: ['admin', 'exec-summary'], handle: execSummary }
 ];
 
 export interface MatchedRoute {

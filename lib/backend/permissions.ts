@@ -15,7 +15,12 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canManageUsers: true,
         canEditSettings: true,
         canManageWebsite: true,
-        canEditMembers: true
+        canEditMembers: true,
+        canApproveMerchPayments: true,
+        canFulfilMerch: true,
+        canManageDocuments: true,
+        canManageSquad: true,
+        canViewExecSummary: true
       };
     case 'ADMIN':
       return {
@@ -25,7 +30,88 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canManageUsers: false,
         canEditSettings: false,
         canManageWebsite: true,
-        canEditMembers: true
+        canEditMembers: true,
+        canApproveMerchPayments: true,
+        canFulfilMerch: true,
+        canManageDocuments: true,
+        canManageSquad: true,
+        canViewExecSummary: true
+      };
+    case 'TREASURER':
+      return {
+        canIssueReceipts: true,
+        canDeleteTransactions: false,
+        canViewReports: true,
+        canManageUsers: false,
+        canEditSettings: false,
+        canManageWebsite: false,
+        canEditMembers: true,
+        canApproveMerchPayments: true,
+        canFulfilMerch: false,
+        canManageDocuments: false,
+        canManageSquad: false,
+        canViewExecSummary: false
+      };
+    case 'PROCUREMENT':
+      return {
+        canIssueReceipts: false,
+        canDeleteTransactions: false,
+        canViewReports: false,
+        canManageUsers: false,
+        canEditSettings: false,
+        canManageWebsite: false,
+        canEditMembers: false,
+        canApproveMerchPayments: false,
+        canFulfilMerch: true,
+        canManageDocuments: false,
+        canManageSquad: false,
+        canViewExecSummary: false
+      };
+    case 'SECRETARY':
+      return {
+        canIssueReceipts: true,
+        canDeleteTransactions: false,
+        canViewReports: false,
+        canManageUsers: false,
+        canEditSettings: false,
+        canManageWebsite: false,
+        canEditMembers: true,
+        canApproveMerchPayments: false,
+        canFulfilMerch: false,
+        canManageDocuments: true,
+        canManageSquad: false,
+        canViewExecSummary: false
+      };
+    case 'PRESIDENT':
+    case 'VICE_PRESIDENT':
+      return {
+        canIssueReceipts: false,
+        canDeleteTransactions: false,
+        canViewReports: false,
+        canManageUsers: false,
+        canEditSettings: false,
+        canManageWebsite: false,
+        canEditMembers: false,
+        canApproveMerchPayments: false,
+        canFulfilMerch: false,
+        canManageDocuments: false,
+        canManageSquad: false,
+        canViewExecSummary: true
+      };
+    case 'SPORTS_DIRECTOR':
+      return {
+        canIssueReceipts: false,
+        canDeleteTransactions: false,
+        canViewReports: false,
+        canManageUsers: false,
+        canEditSettings: false,
+        canManageWebsite: false,
+        canEditMembers: false,
+        canApproveMerchPayments: false,
+        canFulfilMerch: false,
+        canManageDocuments: false,
+        canManageSquad: true,
+        canViewExecSummary: false
       };
     case 'MEDIA':
       return {
@@ -35,7 +121,12 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canManageUsers: false,
         canEditSettings: false,
         canManageWebsite: true,
-        canEditMembers: false
+        canEditMembers: false,
+        canApproveMerchPayments: false,
+        canFulfilMerch: false,
+        canManageDocuments: false,
+        canManageSquad: false,
+        canViewExecSummary: false
       };
     case 'ISSUER':
     default:
@@ -46,7 +137,12 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canManageUsers: false,
         canEditSettings: false,
         canManageWebsite: false,
-        canEditMembers: false
+        canEditMembers: false,
+        canApproveMerchPayments: false,
+        canFulfilMerch: false,
+        canManageDocuments: false,
+        canManageSquad: false,
+        canViewExecSummary: false
       };
   }
 };

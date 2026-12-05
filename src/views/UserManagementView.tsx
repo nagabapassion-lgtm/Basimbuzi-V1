@@ -800,6 +800,12 @@ export const UserManagementView: React.FC = () => {
                     className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm focus:ring-2 focus:ring-blue-600 outline-none"
                   >
                     <option value="ADMIN">Administrator (Full Admin)</option>
+                    <option value="TREASURER">Treasurer (Finance + Payment Verification)</option>
+                    <option value="PROCUREMENT">Procurement &amp; Logistics Officer (Merch Fulfilment)</option>
+                    <option value="SECRETARY">General Secretary (Dashboard + Club Documents)</option>
+                    <option value="PRESIDENT">President (Executive Summary, Read-Only)</option>
+                    <option value="VICE_PRESIDENT">Vice President (Executive Summary, Read-Only)</option>
+                    <option value="SPORTS_DIRECTOR">Sports Director (Squad Management)</option>
                     <option value="ISSUER">Receipt Issuer (Cashier)</option>
                     <option value="MEDIA">Media &amp; Comms Officer (Website &amp; News Only)</option>
                   </select>
@@ -894,6 +900,58 @@ export const UserManagementView: React.FC = () => {
                       className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
                     />
                     <span>Can Edit Club Member Details &amp; Directory Profiles</span>
+                  </label>
+
+                  <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-700 text-[10px] font-bold uppercase tracking-wider text-slate-400">Phase D permissions</div>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(permissions.canApproveMerchPayments)}
+                      onChange={(e) => setPermissions(p => ({ ...p, canApproveMerchPayments: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Verify Merch Payment Screenshots (Treasurer)</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(permissions.canFulfilMerch)}
+                      onChange={(e) => setPermissions(p => ({ ...p, canFulfilMerch: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Prepare Kits, Confirm Delivery &amp; Record Supplier Payments</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(permissions.canManageDocuments)}
+                      onChange={(e) => setPermissions(p => ({ ...p, canManageDocuments: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Upload / Delete Club Documents (Secretary)</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(permissions.canManageSquad)}
+                      onChange={(e) => setPermissions(p => ({ ...p, canManageSquad: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Manage Squad, Gameweeks, Stats &amp; Injuries</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(permissions.canViewExecSummary)}
+                      onChange={(e) => setPermissions(p => ({ ...p, canViewExecSummary: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can View Executive Summary (President / Vice President)</span>
                   </label>
                 </div>
               </div>
@@ -1028,6 +1086,12 @@ export const UserManagementView: React.FC = () => {
                   >
                     {editingUser.role === 'OWNER' && <option value="OWNER">System Owner</option>}
                     <option value="ADMIN">Administrator (Full Admin)</option>
+                    <option value="TREASURER">Treasurer (Finance + Payment Verification)</option>
+                    <option value="PROCUREMENT">Procurement &amp; Logistics Officer (Merch Fulfilment)</option>
+                    <option value="SECRETARY">General Secretary (Dashboard + Club Documents)</option>
+                    <option value="PRESIDENT">President (Executive Summary, Read-Only)</option>
+                    <option value="VICE_PRESIDENT">Vice President (Executive Summary, Read-Only)</option>
+                    <option value="SPORTS_DIRECTOR">Sports Director (Squad Management)</option>
                     <option value="ISSUER">Receipt Issuer (Cashier)</option>
                     <option value="MEDIA">Media &amp; Comms Officer (Website &amp; News Only)</option>
                   </select>
@@ -1130,6 +1194,63 @@ export const UserManagementView: React.FC = () => {
                       className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
                     />
                     <span>Can Edit Club Member Details &amp; Directory Profiles</span>
+                  </label>
+
+                  <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-700 text-[10px] font-bold uppercase tracking-wider text-slate-400">Phase D permissions</div>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editPermissions.canApproveMerchPayments)}
+                      disabled={editingUser.role === 'OWNER'}
+                      onChange={(e) => setEditPermissions(p => ({ ...p, canApproveMerchPayments: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Verify Merch Payment Screenshots (Treasurer)</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editPermissions.canFulfilMerch)}
+                      disabled={editingUser.role === 'OWNER'}
+                      onChange={(e) => setEditPermissions(p => ({ ...p, canFulfilMerch: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Prepare Kits, Confirm Delivery &amp; Record Supplier Payments</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editPermissions.canManageDocuments)}
+                      disabled={editingUser.role === 'OWNER'}
+                      onChange={(e) => setEditPermissions(p => ({ ...p, canManageDocuments: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Upload / Delete Club Documents (Secretary)</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editPermissions.canManageSquad)}
+                      disabled={editingUser.role === 'OWNER'}
+                      onChange={(e) => setEditPermissions(p => ({ ...p, canManageSquad: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Manage Squad, Gameweeks, Stats &amp; Injuries</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editPermissions.canViewExecSummary)}
+                      disabled={editingUser.role === 'OWNER'}
+                      onChange={(e) => setEditPermissions(p => ({ ...p, canViewExecSummary: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can View Executive Summary (President / Vice President)</span>
                   </label>
                 </div>
               </div>

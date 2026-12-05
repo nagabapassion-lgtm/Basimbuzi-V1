@@ -51,6 +51,39 @@ import {
   meClaimSubmit,
   meUpdateProfile
 } from './lib/backend/handlers/me';
+import {
+  adminApproveOrder,
+  adminCancelOrder,
+  adminDeliverOrder,
+  adminListOrders,
+  adminMerchAnalytics,
+  adminOrderDetail,
+  adminProofUrl,
+  adminReadyOrder,
+  adminRejectOrder,
+  adminSupplierPayment,
+  meCancelOrder,
+  meCreateOrder,
+  meListMyOrders,
+  meUploadProof
+} from './lib/backend/handlers/merch';
+import { deleteDocument, documentFileUrl, listDocuments, uploadDocument } from './lib/backend/handlers/documents';
+import {
+  addPlayerContract,
+  createInjury,
+  createMatch,
+  createPlayer,
+  listInjuries,
+  listMatches,
+  listPlayers,
+  matchDetail,
+  saveMatchSelection,
+  saveMatchStats,
+  updateInjury,
+  updateMatch,
+  updatePlayer
+} from './lib/backend/handlers/squad';
+import { execSummary } from './lib/backend/handlers/exec';
 import type { HandlerCtx, HandlerResult } from './lib/backend/types';
 import type { Handler } from './lib/backend/vercel';
 
@@ -163,6 +196,48 @@ export function createApp(): Express {
   app.get('/api/me/claim/:token', adapt(meClaimLookup));
   app.post('/api/me/claim/:token', adapt(meClaimSubmit));
   app.patch('/api/me/profile', adapt(meUpdateProfile));
+
+  // --- Phase D: member merch orders -----------------------------------------
+  app.get('/api/me/merch-orders', adapt(meListMyOrders));
+  app.post('/api/me/merch-orders', adapt(meCreateOrder));
+  app.post('/api/me/merch-orders/:id/proof', adapt(meUploadProof));
+  app.post('/api/me/merch-orders/:id/cancel', adapt(meCancelOrder));
+
+  // --- Phase D: merch admin -------------------------------------------------
+  app.get('/api/admin/merch/orders', adapt(adminListOrders));
+  app.get('/api/admin/merch/analytics', adapt(adminMerchAnalytics));
+  app.post('/api/admin/merch/supplier-payment', adapt(adminSupplierPayment));
+  app.get('/api/admin/merch/orders/:id', adapt(adminOrderDetail));
+  app.get('/api/admin/merch/orders/:id/proof', adapt(adminProofUrl));
+  app.post('/api/admin/merch/orders/:id/approve', adapt(adminApproveOrder));
+  app.post('/api/admin/merch/orders/:id/reject', adapt(adminRejectOrder));
+  app.post('/api/admin/merch/orders/:id/ready', adapt(adminReadyOrder));
+  app.post('/api/admin/merch/orders/:id/deliver', adapt(adminDeliverOrder));
+  app.post('/api/admin/merch/orders/:id/cancel', adapt(adminCancelOrder));
+
+  // --- Phase D: club documents ---------------------------------------------
+  app.get('/api/admin/documents', adapt(listDocuments));
+  app.post('/api/admin/documents', adapt(uploadDocument));
+  app.get('/api/admin/documents/:id/file', adapt(documentFileUrl));
+  app.post('/api/admin/documents/:id/delete', adapt(deleteDocument));
+
+  // --- Phase D: squad management -------------------------------------------
+  app.get('/api/admin/squad/players', adapt(listPlayers));
+  app.post('/api/admin/squad/players', adapt(createPlayer));
+  app.patch('/api/admin/squad/players/:id', adapt(updatePlayer));
+  app.post('/api/admin/squad/players/:id/contracts', adapt(addPlayerContract));
+  app.get('/api/admin/squad/matches', adapt(listMatches));
+  app.post('/api/admin/squad/matches', adapt(createMatch));
+  app.patch('/api/admin/squad/matches/:id', adapt(updateMatch));
+  app.get('/api/admin/squad/matches/:id', adapt(matchDetail));
+  app.post('/api/admin/squad/matches/:id/selection', adapt(saveMatchSelection));
+  app.post('/api/admin/squad/matches/:id/stats', adapt(saveMatchStats));
+  app.get('/api/admin/squad/injuries', adapt(listInjuries));
+  app.post('/api/admin/squad/injuries', adapt(createInjury));
+  app.patch('/api/admin/squad/injuries/:id', adapt(updateInjury));
+
+  // --- Phase D: executive summary ------------------------------------------
+  app.get('/api/admin/exec-summary', adapt(execSummary));
 
   // Legacy /uploads/:filename fallback (safely serves previously uploaded CMS images)
   app.get('/uploads/:filename', (req, res) => {

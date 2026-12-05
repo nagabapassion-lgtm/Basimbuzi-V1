@@ -511,6 +511,22 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
               }}
               className="space-y-6"
             >
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-3">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">Merch Payment Instructions</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Shown on the order form so members know exactly where to pay — Mobile Money number, bank account, or both.
+                  </p>
+                </div>
+                <textarea
+                  rows={4}
+                  value={(content as any).merchPaymentInfo || ''}
+                  onChange={e => setContent((prev: PublicSiteContent) => ({ ...prev, merchPaymentInfo: e.target.value } as PublicSiteContent))}
+                  placeholder={"e.g.\nMTN MoMo: 0770 000 000 — SC BASIMBUZI\nAirtel Money: 0750 000 000 — SC BASIMBUZI\nUse the exact item price as the amount."}
+                  className="w-full px-3 py-2 text-sm rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
@@ -519,7 +535,7 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
                       <span>Official Club Merchandise Catalog</span>
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      Items here appear on the dedicated public Merchandise page (/merchandise) with size selectors and WhatsApp ordering.
+                      Items here appear on the public Merchandise page (/merchandise). Members order in the app: they pay, upload a payment screenshot, and the treasurer verifies it.
                     </p>
                   </div>
                   <button

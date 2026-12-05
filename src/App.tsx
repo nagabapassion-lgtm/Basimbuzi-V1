@@ -20,6 +20,11 @@ import { WebsiteCmsView } from './views/WebsiteCmsView';
 import { UserManagementView } from './views/UserManagementView';
 import { SettingsView } from './views/SettingsView';
 import { AuditLogsView } from './views/AuditLogsView';
+import { MerchOrdersView } from './views/MerchOrdersView';
+import { ClubDocumentsView } from './views/ClubDocumentsView';
+import { SquadView } from './views/SquadView';
+import { ExecSummaryView } from './views/ExecSummaryView';
+import { PrivacyPage } from './views/public/PrivacyPage';
 
 import { Loader2 } from 'lucide-react';
 
@@ -91,6 +96,11 @@ const MainLayout: React.FC = () => {
 
   // Public Club Website Route (No login required)
   if (routeMode === 'public') {
+    // Standalone privacy notice page (/privacy) — linked from every form that
+    // collects personal data (DPPA 2019 information duty).
+    if (typeof window !== 'undefined' && window.location.pathname.toLowerCase() === '/privacy') {
+      return <PrivacyPage />;
+    }
     return (
       <>
         <PublicSiteView onNavigateAdmin={openAdminPortal} />
@@ -156,6 +166,14 @@ const MainLayout: React.FC = () => {
         return <SearchReceiptView />;
       case 'reports':
         return <ReportsView />;
+      case 'merch':
+        return <MerchOrdersView />;
+      case 'documents':
+        return <ClubDocumentsView />;
+      case 'squad':
+        return <SquadView />;
+      case 'exec':
+        return <ExecSummaryView />;
       case 'website':
         return <WebsiteCmsView onPreviewPublicSite={openPublicSite} />;
       case 'users':

@@ -27,6 +27,7 @@ import {
   resolveSchoolFormState,
   SCHOOL_PRESET_OPTIONS
 } from '../utils/memberImport';
+import { COUNTRY_OPTIONS, UNIVERSITY_DIASPORA, UNIVERSITY_OPTIONS, UNIVERSITY_OTHER } from '../constants/club';
 import {
   AlertCircle,
   Check,
@@ -36,6 +37,7 @@ import {
   Edit3,
   FileSpreadsheet,
   GitMerge,
+  GraduationCap,
   Link2,
   Loader2,
   Mail,
@@ -195,6 +197,8 @@ export const MembersView: React.FC = () => {
         gender: '',
         school: '',
         house: '',
+        university: '',
+        country: 'Uganda',
         expectedTargetUgx: 0
       });
     }
@@ -871,6 +875,15 @@ export const MembersView: React.FC = () => {
                               <span className="text-slate-500 dark:text-slate-400">{member.address}</span>
                             </div>
                           )}
+                          {member.university && (
+                            <div className="flex items-center gap-1.5">
+                              <GraduationCap className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                              <span className="text-blue-700 dark:text-blue-300 font-medium">
+                                {member.university}
+                                {member.country && member.country !== 'Uganda' ? ` · ${member.country}` : ''}
+                              </span>
+                            </div>
+                          )}
                         </td>
 
                         <td className="py-3.5 px-3 align-top text-right font-mono tabular-nums text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
@@ -1134,6 +1147,66 @@ export const MembersView: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">University / Chapter</label>
+                  <select
+                    value={
+                      editingMember.university && UNIVERSITY_OPTIONS.includes(editingMember.university)
+                        ? editingMember.university
+                        : editingMember.university
+                          ? UNIVERSITY_OTHER
+                          : ''
+                    }
+                    onChange={e => {
+                      const v = e.target.value;
+                      setEditingMember(prev =>
+                        prev
+                          ? {
+                              ...prev,
+                              university: v === UNIVERSITY_OTHER ? prev.university || '' : v,
+                              country: v === UNIVERSITY_DIASPORA ? prev.country || 'Uganda' : 'Uganda'
+                            }
+                          : prev
+                      );
+                    }}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                  >
+                    <option value="">Select university / chapter...</option>
+                    {UNIVERSITY_OPTIONS.map(opt => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Country of Residence</label>
+                  <select
+                    value={editingMember.country || 'Uganda'}
+                    disabled={editingMember.university !== UNIVERSITY_DIASPORA}
+                    onChange={e => setEditingMember({ ...editingMember, country: e.target.value })}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white disabled:opacity-60"
+                  >
+                    {COUNTRY_OPTIONS.map(c => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {editingMember.university && !UNIVERSITY_OPTIONS.includes(editingMember.university) && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Name of University *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingMember.university}
+                    onChange={e => setEditingMember({ ...editingMember, university: e.target.value })}
+                    placeholder="Enter the university name"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                  />
                 </div>
               )}
 

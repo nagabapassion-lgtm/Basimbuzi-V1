@@ -4,6 +4,9 @@ var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __esm = (fn, res) => function __init() {
+  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+};
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, { get: all[name], enumerable: true });
@@ -26,6 +29,462 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
+// lib/backend/env.ts
+var import_dotenv, clean, env, isBackendConfigured;
+var init_env = __esm({
+  "lib/backend/env.ts"() {
+    import_dotenv = require("dotenv");
+    (0, import_dotenv.config)({ quiet: true });
+    clean = (value) => String(value || "").trim();
+    env = {
+      get SUPABASE_URL() {
+        return clean(process.env.SUPABASE_URL);
+      },
+      get SUPABASE_SERVICE_ROLE_KEY() {
+        return clean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+      },
+      get SESSION_SECRET() {
+        return clean(process.env.SESSION_SECRET);
+      },
+      // --- Brevo transactional email (feature-flagged by presence of the key) ---
+      // All three live ONLY in Vercel environment variables (Production), never
+      // in the repo. When BREVO_API_KEY is absent the app falls back to the
+      // pre-Brevo behaviour (OTP codes shown on screen; no receipt emails).
+      get BREVO_API_KEY() {
+        return clean(process.env.BREVO_API_KEY);
+      },
+      get BREVO_SENDER_EMAIL() {
+        return clean(process.env.BREVO_SENDER_EMAIL) || "sc.basimbuzi@gmail.com";
+      },
+      get BREVO_SENDER_NAME() {
+        return clean(process.env.BREVO_SENDER_NAME) || "SC Basimbuzi";
+      },
+      // --- Email provider selection ---
+      // PRIMARY = the Apps Script Gmail relay (emails leave the club's real Gmail
+      // account, e.g. sc.basimbuzi1925@gmail.com — no third-party From rewriting).
+      // STANDBY = Brevo (kept configured; auto-used on failure or when switched).
+      // EMAIL_PROVIDER: 'apps_script' | 'brevo'. When unset the route is
+      // auto-detected: apps_script first (if configured), then brevo. See
+      // EMAIL-RELAY-GUIDE.md for the one-time setup.
+      get EMAIL_PROVIDER() {
+        return clean(process.env.EMAIL_PROVIDER).toLowerCase();
+      },
+      // Apps Script Gmail relay — configured = the /exec deployment URL is set.
+      get APPS_SCRIPT_EMAIL_URL() {
+        return clean(process.env.APPS_SCRIPT_EMAIL_URL);
+      },
+      // Shared secret between Vercel and the relay script (rejects strangers).
+      get APPS_SCRIPT_EMAIL_SECRET() {
+        return clean(process.env.APPS_SCRIPT_EMAIL_SECRET);
+      },
+      // Display name on emails sent through the relay.
+      get APPS_SCRIPT_SENDER_NAME() {
+        return clean(process.env.APPS_SCRIPT_SENDER_NAME) || "SC Basimbuzi";
+      },
+      // When the primary provider fails, automatically try the other configured
+      // provider (default: on). Set EMAIL_FALLBACK=false to disable.
+      get EMAIL_FALLBACK_ENABLED() {
+        const raw = clean(process.env.EMAIL_FALLBACK).toLowerCase();
+        return raw !== "false" && raw !== "0" && raw !== "off";
+      }
+    };
+    isBackendConfigured = () => Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
+  }
+});
+
+// lib/backend/db.ts
+var import_supabase_js, client, getDb, db, authVerifier, getAuthVerifier;
+var init_db = __esm({
+  "lib/backend/db.ts"() {
+    import_supabase_js = require("@supabase/supabase-js");
+    init_env();
+    client = null;
+    getDb = () => {
+      if (!client) {
+        if (!isBackendConfigured()) {
+          throw new Error(
+            "Supabase backend is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
+          );
+        }
+        client = (0, import_supabase_js.createClient)(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false }
+        });
+      }
+      return client;
+    };
+    db = new Proxy({}, {
+      get(_target, prop, receiver) {
+        const real = getDb();
+        const value = Reflect.get(real, prop, receiver);
+        return typeof value === "function" ? value.bind(real) : value;
+      }
+    });
+    authVerifier = null;
+    getAuthVerifier = () => {
+      if (!authVerifier) {
+        if (!isBackendConfigured()) {
+          throw new Error(
+            "Supabase backend is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
+          );
+        }
+        authVerifier = (0, import_supabase_js.createClient)(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false }
+        });
+      }
+      return authVerifier;
+    };
+  }
+});
+
+// lib/backend/permissions.ts
+var getDefaultPermissions, resolveUserPermissions;
+var init_permissions = __esm({
+  "lib/backend/permissions.ts"() {
+    getDefaultPermissions = (role) => {
+      switch (role) {
+        case "OWNER":
+          return {
+            canIssueReceipts: true,
+            canDeleteTransactions: true,
+            canViewReports: true,
+            canManageUsers: true,
+            canEditSettings: true,
+            canManageWebsite: true,
+            canEditMembers: true,
+            canApproveMerchPayments: true,
+            canFulfilMerch: true,
+            canManageDocuments: true,
+            canManageSquad: true,
+            canViewExecSummary: true
+          };
+        case "ADMIN":
+          return {
+            canIssueReceipts: true,
+            canDeleteTransactions: true,
+            canViewReports: true,
+            canManageUsers: false,
+            canEditSettings: false,
+            canManageWebsite: true,
+            canEditMembers: true,
+            canApproveMerchPayments: true,
+            canFulfilMerch: true,
+            canManageDocuments: true,
+            canManageSquad: true,
+            canViewExecSummary: true
+          };
+        case "TREASURER":
+          return {
+            canIssueReceipts: true,
+            canDeleteTransactions: false,
+            canViewReports: true,
+            canManageUsers: false,
+            canEditSettings: false,
+            canManageWebsite: false,
+            canEditMembers: true,
+            canApproveMerchPayments: true,
+            canFulfilMerch: false,
+            canManageDocuments: false,
+            canManageSquad: false,
+            canViewExecSummary: false
+          };
+        case "PROCUREMENT":
+          return {
+            canIssueReceipts: false,
+            canDeleteTransactions: false,
+            canViewReports: false,
+            canManageUsers: false,
+            canEditSettings: false,
+            canManageWebsite: false,
+            canEditMembers: false,
+            canApproveMerchPayments: false,
+            canFulfilMerch: true,
+            canManageDocuments: false,
+            canManageSquad: false,
+            canViewExecSummary: false
+          };
+        case "SECRETARY":
+          return {
+            canIssueReceipts: true,
+            canDeleteTransactions: false,
+            canViewReports: false,
+            canManageUsers: false,
+            canEditSettings: false,
+            canManageWebsite: false,
+            canEditMembers: true,
+            canApproveMerchPayments: false,
+            canFulfilMerch: false,
+            canManageDocuments: true,
+            canManageSquad: false,
+            canViewExecSummary: false
+          };
+        case "PRESIDENT":
+        case "VICE_PRESIDENT":
+          return {
+            canIssueReceipts: false,
+            canDeleteTransactions: false,
+            canViewReports: false,
+            canManageUsers: false,
+            canEditSettings: false,
+            canManageWebsite: false,
+            canEditMembers: false,
+            canApproveMerchPayments: false,
+            canFulfilMerch: false,
+            canManageDocuments: false,
+            canManageSquad: false,
+            canViewExecSummary: true
+          };
+        case "SPORTS_DIRECTOR":
+          return {
+            canIssueReceipts: false,
+            canDeleteTransactions: false,
+            canViewReports: false,
+            canManageUsers: false,
+            canEditSettings: false,
+            canManageWebsite: false,
+            canEditMembers: false,
+            canApproveMerchPayments: false,
+            canFulfilMerch: false,
+            canManageDocuments: false,
+            canManageSquad: true,
+            canViewExecSummary: false
+          };
+        case "MEDIA":
+          return {
+            canIssueReceipts: false,
+            canDeleteTransactions: false,
+            canViewReports: false,
+            canManageUsers: false,
+            canEditSettings: false,
+            canManageWebsite: true,
+            canEditMembers: false,
+            canApproveMerchPayments: false,
+            canFulfilMerch: false,
+            canManageDocuments: false,
+            canManageSquad: false,
+            canViewExecSummary: false
+          };
+        case "ISSUER":
+        default:
+          return {
+            canIssueReceipts: true,
+            canDeleteTransactions: false,
+            canViewReports: false,
+            canManageUsers: false,
+            canEditSettings: false,
+            canManageWebsite: false,
+            canEditMembers: false,
+            canApproveMerchPayments: false,
+            canFulfilMerch: false,
+            canManageDocuments: false,
+            canManageSquad: false,
+            canViewExecSummary: false
+          };
+      }
+    };
+    resolveUserPermissions = (role, permissions) => {
+      if (role === "OWNER") return getDefaultPermissions("OWNER");
+      const defaults = getDefaultPermissions(role);
+      return { ...defaults, ...permissions || {} };
+    };
+  }
+});
+
+// lib/backend/auth.ts
+var auth_exports = {};
+__export(auth_exports, {
+  OTP_MAX_ATTEMPTS: () => OTP_MAX_ATTEMPTS,
+  OTP_RESEND_COOLDOWN_MS: () => OTP_RESEND_COOLDOWN_MS,
+  OTP_TTL_MS: () => OTP_TTL_MS,
+  getBearer: () => getBearer,
+  hashOtpCode: () => hashOtpCode,
+  isOwner: () => isOwner,
+  issueOtp: () => issueOtp,
+  requireStaff: () => requireStaff,
+  signToken: () => signToken,
+  verifyOtp: () => verifyOtp,
+  verifyToken: () => verifyToken
+});
+var import_crypto, b64url, hmac, secretKey, signToken, verifyToken, getBearer, requireStaff, isOwner, OTP_TTL_MS, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_MS, hashOtpCode, issueOtp, verifyOtp;
+var init_auth = __esm({
+  "lib/backend/auth.ts"() {
+    import_crypto = __toESM(require("crypto"));
+    init_db();
+    init_env();
+    init_permissions();
+    b64url = (input) => Buffer.from(input).toString("base64url");
+    hmac = (data) => import_crypto.default.createHmac("sha256", secretKey()).update(data).digest("base64url");
+    secretKey = () => env.SESSION_SECRET || "sc-basimbuzi-dev-session-secret";
+    signToken = (payload) => {
+      const header = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+      const body = b64url(
+        JSON.stringify({
+          ...payload,
+          exp: payload.exp ?? Date.now() + 12 * 60 * 60 * 1e3
+        })
+      );
+      return `${header}.${body}.${hmac(`${header}.${body}`)}`;
+    };
+    verifyToken = (token) => {
+      const parts = String(token || "").trim().split(".");
+      if (parts.length !== 3) return null;
+      const [header, body, sig] = parts;
+      if (!header || !body || !sig) return null;
+      const expected = hmac(`${header}.${body}`);
+      const sigBuf = Buffer.from(sig);
+      const expBuf = Buffer.from(expected);
+      if (sigBuf.length !== expBuf.length || !import_crypto.default.timingSafeEqual(sigBuf, expBuf)) {
+        return null;
+      }
+      try {
+        const decoded = JSON.parse(Buffer.from(body, "base64url").toString("utf-8"));
+        if (!decoded?.sub || !decoded?.exp || Number(decoded.exp) < Date.now()) return null;
+        return decoded;
+      } catch {
+        return null;
+      }
+    };
+    getBearer = (headers) => {
+      const auth = String(headers.authorization || headers.Authorization || "").trim();
+      if (!auth.toLowerCase().startsWith("bearer ")) return "";
+      return auth.slice(7).trim();
+    };
+    requireStaff = async (ctx, roles) => {
+      const token = getBearer(ctx.headers);
+      const payload = token ? verifyToken(token) : null;
+      if (!payload || payload.kind !== "staff") {
+        return {
+          ok: false,
+          response: {
+            status: 401,
+            body: {
+              success: false,
+              authorized: false,
+              message: "Session expired. Please sign in again."
+            }
+          }
+        };
+      }
+      const email = String(payload.sub || "").trim().toLowerCase();
+      const { data: row, error } = await getDb().from("app_users").select("id, name, email, role, status, permissions, created_at").eq("email", email).maybeSingle();
+      if (error || !row) {
+        return {
+          ok: false,
+          response: {
+            status: 401,
+            body: {
+              success: false,
+              authorized: false,
+              message: "Session expired. Please sign in again."
+            }
+          }
+        };
+      }
+      if (String(row.status || "").toUpperCase() !== "ACTIVE") {
+        return {
+          ok: false,
+          response: {
+            status: 403,
+            body: {
+              success: false,
+              authorized: false,
+              message: "This staff account has been set to INACTIVE. Please contact the administrator."
+            }
+          }
+        };
+      }
+      const role = String(row.role || "ISSUER").toUpperCase();
+      if (roles && roles.length > 0 && !roles.includes(role)) {
+        return {
+          ok: false,
+          response: {
+            status: 403,
+            body: {
+              success: false,
+              authorized: false,
+              error: `ACCESS DENIED: This action requires role ${roles.join(" or ")}.`
+            }
+          }
+        };
+      }
+      const rawPermissions = row.permissions && typeof row.permissions === "object" ? row.permissions : null;
+      return {
+        ok: true,
+        user: {
+          id: String(row.id || ""),
+          name: String(row.name || email.split("@")[0]),
+          email: String(row.email || email).toLowerCase(),
+          role,
+          status: String(row.status || "ACTIVE").toUpperCase(),
+          permissions: resolveUserPermissions(role, rawPermissions),
+          rawPermissions,
+          createdAt: String(row.created_at || "")
+        }
+      };
+    };
+    isOwner = (user) => user.role === "OWNER";
+    OTP_TTL_MS = 10 * 60 * 1e3;
+    OTP_MAX_ATTEMPTS = 5;
+    OTP_RESEND_COOLDOWN_MS = 30 * 1e3;
+    hashOtpCode = (email, code) => import_crypto.default.createHash("sha256").update(`${String(email).trim().toLowerCase()}:${String(code).trim()}:${secretKey()}`).digest("hex");
+    issueOtp = async (email, purpose) => {
+      const cleanEmail = String(email).trim().toLowerCase();
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const { data: existing } = await getDb().from("otp_codes").select("created_at").eq("email", cleanEmail).eq("purpose", purpose).maybeSingle();
+      if (existing?.created_at) {
+        const elapsed = Date.now() - Date.parse(existing.created_at);
+        if (!Number.isNaN(elapsed) && elapsed >= 0 && elapsed < OTP_RESEND_COOLDOWN_MS) {
+          return {
+            ok: false,
+            waitSeconds: Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1e3)
+          };
+        }
+      }
+      const code = String(import_crypto.default.randomInt(1e5, 1e6));
+      const { error } = await getDb().from("otp_codes").upsert(
+        {
+          email: cleanEmail,
+          code_hash: hashOtpCode(cleanEmail, code),
+          purpose,
+          expires_at: new Date(Date.now() + OTP_TTL_MS).toISOString(),
+          attempts: 0,
+          created_at: nowIso
+        },
+        { onConflict: "email" }
+      );
+      if (error) return { ok: false };
+      return { ok: true, code };
+    };
+    verifyOtp = async (email, purpose, code) => {
+      const cleanEmail = String(email).trim().toLowerCase();
+      const { data: row } = await getDb().from("otp_codes").select("code_hash, expires_at, attempts").eq("email", cleanEmail).eq("purpose", purpose).maybeSingle();
+      if (!row?.code_hash) return { ok: false, reason: "NO_ACTIVE" };
+      if (Date.parse(row.expires_at) < Date.now()) {
+        await getDb().from("otp_codes").delete().eq("email", cleanEmail).eq("purpose", purpose);
+        return { ok: false, reason: "EXPIRED" };
+      }
+      if (Number(row.attempts) >= OTP_MAX_ATTEMPTS) {
+        await getDb().from("otp_codes").delete().eq("email", cleanEmail).eq("purpose", purpose);
+        return { ok: false, reason: "TOO_MANY" };
+      }
+      const candidate = hashOtpCode(cleanEmail, code);
+      const storedBuf = Buffer.from(String(row.code_hash), "hex");
+      const candBuf = Buffer.from(candidate, "hex");
+      const matched = storedBuf.length === candBuf.length && import_crypto.default.timingSafeEqual(storedBuf, candBuf);
+      if (!matched) {
+        const nextAttempts = Number(row.attempts) + 1;
+        if (nextAttempts >= OTP_MAX_ATTEMPTS) {
+          await getDb().from("otp_codes").delete().eq("email", cleanEmail).eq("purpose", purpose);
+        } else {
+          await getDb().from("otp_codes").update({ attempts: nextAttempts }).eq("email", cleanEmail).eq("purpose", purpose);
+        }
+        return { ok: false, reason: "INCORRECT" };
+      }
+      await getDb().from("otp_codes").delete().eq("email", cleanEmail).eq("purpose", purpose);
+      return { ok: true };
+    };
+  }
+});
+
 // lib/backend/vercel-entry.ts
 var vercel_entry_exports = {};
 __export(vercel_entry_exports, {
@@ -35,333 +494,11 @@ module.exports = __toCommonJS(vercel_entry_exports);
 
 // lib/backend/handlers/auth.ts
 var import_crypto2 = __toESM(require("crypto"));
-
-// lib/backend/db.ts
-var import_supabase_js = require("@supabase/supabase-js");
-
-// lib/backend/env.ts
-var import_dotenv = require("dotenv");
-(0, import_dotenv.config)({ quiet: true });
-var clean = (value) => String(value || "").trim();
-var env = {
-  get SUPABASE_URL() {
-    return clean(process.env.SUPABASE_URL);
-  },
-  get SUPABASE_SERVICE_ROLE_KEY() {
-    return clean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-  },
-  get SESSION_SECRET() {
-    return clean(process.env.SESSION_SECRET);
-  },
-  // --- Brevo transactional email (feature-flagged by presence of the key) ---
-  // All three live ONLY in Vercel environment variables (Production), never
-  // in the repo. When BREVO_API_KEY is absent the app falls back to the
-  // pre-Brevo behaviour (OTP codes shown on screen; no receipt emails).
-  get BREVO_API_KEY() {
-    return clean(process.env.BREVO_API_KEY);
-  },
-  get BREVO_SENDER_EMAIL() {
-    return clean(process.env.BREVO_SENDER_EMAIL) || "sc.basimbuzi@gmail.com";
-  },
-  get BREVO_SENDER_NAME() {
-    return clean(process.env.BREVO_SENDER_NAME) || "SC Basimbuzi";
-  },
-  // --- Email provider selection ---
-  // PRIMARY = the Apps Script Gmail relay (emails leave the club's real Gmail
-  // account, e.g. sc.basimbuzi1925@gmail.com — no third-party From rewriting).
-  // STANDBY = Brevo (kept configured; auto-used on failure or when switched).
-  // EMAIL_PROVIDER: 'apps_script' | 'brevo'. When unset the route is
-  // auto-detected: apps_script first (if configured), then brevo. See
-  // EMAIL-RELAY-GUIDE.md for the one-time setup.
-  get EMAIL_PROVIDER() {
-    return clean(process.env.EMAIL_PROVIDER).toLowerCase();
-  },
-  // Apps Script Gmail relay — configured = the /exec deployment URL is set.
-  get APPS_SCRIPT_EMAIL_URL() {
-    return clean(process.env.APPS_SCRIPT_EMAIL_URL);
-  },
-  // Shared secret between Vercel and the relay script (rejects strangers).
-  get APPS_SCRIPT_EMAIL_SECRET() {
-    return clean(process.env.APPS_SCRIPT_EMAIL_SECRET);
-  },
-  // Display name on emails sent through the relay.
-  get APPS_SCRIPT_SENDER_NAME() {
-    return clean(process.env.APPS_SCRIPT_SENDER_NAME) || "SC Basimbuzi";
-  },
-  // When the primary provider fails, automatically try the other configured
-  // provider (default: on). Set EMAIL_FALLBACK=false to disable.
-  get EMAIL_FALLBACK_ENABLED() {
-    const raw = clean(process.env.EMAIL_FALLBACK).toLowerCase();
-    return raw !== "false" && raw !== "0" && raw !== "off";
-  }
-};
-var isBackendConfigured = () => Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
-
-// lib/backend/db.ts
-var client = null;
-var getDb = () => {
-  if (!client) {
-    if (!isBackendConfigured()) {
-      throw new Error(
-        "Supabase backend is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
-      );
-    }
-    client = (0, import_supabase_js.createClient)(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
-      auth: { persistSession: false, autoRefreshToken: false }
-    });
-  }
-  return client;
-};
-var db = new Proxy({}, {
-  get(_target, prop, receiver) {
-    const real = getDb();
-    const value = Reflect.get(real, prop, receiver);
-    return typeof value === "function" ? value.bind(real) : value;
-  }
-});
-var authVerifier = null;
-var getAuthVerifier = () => {
-  if (!authVerifier) {
-    if (!isBackendConfigured()) {
-      throw new Error(
-        "Supabase backend is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
-      );
-    }
-    authVerifier = (0, import_supabase_js.createClient)(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
-      auth: { persistSession: false, autoRefreshToken: false }
-    });
-  }
-  return authVerifier;
-};
-
-// lib/backend/auth.ts
-var import_crypto = __toESM(require("crypto"));
-
-// lib/backend/permissions.ts
-var getDefaultPermissions = (role) => {
-  switch (role) {
-    case "OWNER":
-      return {
-        canIssueReceipts: true,
-        canDeleteTransactions: true,
-        canViewReports: true,
-        canManageUsers: true,
-        canEditSettings: true,
-        canManageWebsite: true,
-        canEditMembers: true
-      };
-    case "ADMIN":
-      return {
-        canIssueReceipts: true,
-        canDeleteTransactions: true,
-        canViewReports: true,
-        canManageUsers: false,
-        canEditSettings: false,
-        canManageWebsite: true,
-        canEditMembers: true
-      };
-    case "MEDIA":
-      return {
-        canIssueReceipts: false,
-        canDeleteTransactions: false,
-        canViewReports: false,
-        canManageUsers: false,
-        canEditSettings: false,
-        canManageWebsite: true,
-        canEditMembers: false
-      };
-    case "ISSUER":
-    default:
-      return {
-        canIssueReceipts: true,
-        canDeleteTransactions: false,
-        canViewReports: false,
-        canManageUsers: false,
-        canEditSettings: false,
-        canManageWebsite: false,
-        canEditMembers: false
-      };
-  }
-};
-var resolveUserPermissions = (role, permissions) => {
-  if (role === "OWNER") return getDefaultPermissions("OWNER");
-  const defaults = getDefaultPermissions(role);
-  return { ...defaults, ...permissions || {} };
-};
-
-// lib/backend/auth.ts
-var b64url = (input) => Buffer.from(input).toString("base64url");
-var hmac = (data) => import_crypto.default.createHmac("sha256", secretKey()).update(data).digest("base64url");
-var secretKey = () => env.SESSION_SECRET || "sc-basimbuzi-dev-session-secret";
-var signToken = (payload) => {
-  const header = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const body = b64url(
-    JSON.stringify({
-      ...payload,
-      exp: payload.exp ?? Date.now() + 12 * 60 * 60 * 1e3
-    })
-  );
-  return `${header}.${body}.${hmac(`${header}.${body}`)}`;
-};
-var verifyToken = (token) => {
-  const parts = String(token || "").trim().split(".");
-  if (parts.length !== 3) return null;
-  const [header, body, sig] = parts;
-  if (!header || !body || !sig) return null;
-  const expected = hmac(`${header}.${body}`);
-  const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expected);
-  if (sigBuf.length !== expBuf.length || !import_crypto.default.timingSafeEqual(sigBuf, expBuf)) {
-    return null;
-  }
-  try {
-    const decoded = JSON.parse(Buffer.from(body, "base64url").toString("utf-8"));
-    if (!decoded?.sub || !decoded?.exp || Number(decoded.exp) < Date.now()) return null;
-    return decoded;
-  } catch {
-    return null;
-  }
-};
-var getBearer = (headers) => {
-  const auth = String(headers.authorization || headers.Authorization || "").trim();
-  if (!auth.toLowerCase().startsWith("bearer ")) return "";
-  return auth.slice(7).trim();
-};
-var requireStaff = async (ctx, roles) => {
-  const token = getBearer(ctx.headers);
-  const payload = token ? verifyToken(token) : null;
-  if (!payload || payload.kind !== "staff") {
-    return {
-      ok: false,
-      response: {
-        status: 401,
-        body: {
-          success: false,
-          authorized: false,
-          message: "Session expired. Please sign in again."
-        }
-      }
-    };
-  }
-  const email = String(payload.sub || "").trim().toLowerCase();
-  const { data: row, error } = await getDb().from("app_users").select("id, name, email, role, status, permissions, created_at").eq("email", email).maybeSingle();
-  if (error || !row) {
-    return {
-      ok: false,
-      response: {
-        status: 401,
-        body: {
-          success: false,
-          authorized: false,
-          message: "Session expired. Please sign in again."
-        }
-      }
-    };
-  }
-  if (String(row.status || "").toUpperCase() !== "ACTIVE") {
-    return {
-      ok: false,
-      response: {
-        status: 403,
-        body: {
-          success: false,
-          authorized: false,
-          message: "This staff account has been set to INACTIVE. Please contact the administrator."
-        }
-      }
-    };
-  }
-  const role = String(row.role || "ISSUER").toUpperCase();
-  if (roles && roles.length > 0 && !roles.includes(role)) {
-    return {
-      ok: false,
-      response: {
-        status: 403,
-        body: {
-          success: false,
-          authorized: false,
-          error: `ACCESS DENIED: This action requires role ${roles.join(" or ")}.`
-        }
-      }
-    };
-  }
-  const rawPermissions = row.permissions && typeof row.permissions === "object" ? row.permissions : null;
-  return {
-    ok: true,
-    user: {
-      id: String(row.id || ""),
-      name: String(row.name || email.split("@")[0]),
-      email: String(row.email || email).toLowerCase(),
-      role,
-      status: String(row.status || "ACTIVE").toUpperCase(),
-      permissions: resolveUserPermissions(role, rawPermissions),
-      rawPermissions,
-      createdAt: String(row.created_at || "")
-    }
-  };
-};
-var OTP_TTL_MS = 10 * 60 * 1e3;
-var OTP_MAX_ATTEMPTS = 5;
-var OTP_RESEND_COOLDOWN_MS = 30 * 1e3;
-var hashOtpCode = (email, code) => import_crypto.default.createHash("sha256").update(`${String(email).trim().toLowerCase()}:${String(code).trim()}:${secretKey()}`).digest("hex");
-var issueOtp = async (email, purpose) => {
-  const cleanEmail = String(email).trim().toLowerCase();
-  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-  const { data: existing } = await getDb().from("otp_codes").select("created_at").eq("email", cleanEmail).eq("purpose", purpose).maybeSingle();
-  if (existing?.created_at) {
-    const elapsed = Date.now() - Date.parse(existing.created_at);
-    if (!Number.isNaN(elapsed) && elapsed >= 0 && elapsed < OTP_RESEND_COOLDOWN_MS) {
-      return {
-        ok: false,
-        waitSeconds: Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1e3)
-      };
-    }
-  }
-  const code = String(import_crypto.default.randomInt(1e5, 1e6));
-  const { error } = await getDb().from("otp_codes").upsert(
-    {
-      email: cleanEmail,
-      code_hash: hashOtpCode(cleanEmail, code),
-      purpose,
-      expires_at: new Date(Date.now() + OTP_TTL_MS).toISOString(),
-      attempts: 0,
-      created_at: nowIso
-    },
-    { onConflict: "email" }
-  );
-  if (error) return { ok: false };
-  return { ok: true, code };
-};
-var verifyOtp = async (email, purpose, code) => {
-  const cleanEmail = String(email).trim().toLowerCase();
-  const { data: row } = await getDb().from("otp_codes").select("code_hash, expires_at, attempts").eq("email", cleanEmail).eq("purpose", purpose).maybeSingle();
-  if (!row?.code_hash) return { ok: false, reason: "NO_ACTIVE" };
-  if (Date.parse(row.expires_at) < Date.now()) {
-    await getDb().from("otp_codes").delete().eq("email", cleanEmail).eq("purpose", purpose);
-    return { ok: false, reason: "EXPIRED" };
-  }
-  if (Number(row.attempts) >= OTP_MAX_ATTEMPTS) {
-    await getDb().from("otp_codes").delete().eq("email", cleanEmail).eq("purpose", purpose);
-    return { ok: false, reason: "TOO_MANY" };
-  }
-  const candidate = hashOtpCode(cleanEmail, code);
-  const storedBuf = Buffer.from(String(row.code_hash), "hex");
-  const candBuf = Buffer.from(candidate, "hex");
-  const matched = storedBuf.length === candBuf.length && import_crypto.default.timingSafeEqual(storedBuf, candBuf);
-  if (!matched) {
-    const nextAttempts = Number(row.attempts) + 1;
-    if (nextAttempts >= OTP_MAX_ATTEMPTS) {
-      await getDb().from("otp_codes").delete().eq("email", cleanEmail).eq("purpose", purpose);
-    } else {
-      await getDb().from("otp_codes").update({ attempts: nextAttempts }).eq("email", cleanEmail).eq("purpose", purpose);
-    }
-    return { ok: false, reason: "INCORRECT" };
-  }
-  await getDb().from("otp_codes").delete().eq("email", cleanEmail).eq("purpose", purpose);
-  return { ok: true };
-};
+init_db();
+init_auth();
 
 // lib/backend/email.ts
+init_env();
 var BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 var BREVO_TIMEOUT_MS = 1e4;
 var APPS_SCRIPT_TIMEOUT_MS = 15e3;
@@ -709,6 +846,133 @@ var describeEmailFailure = (reason) => {
       return "the email service reported an unexpected error";
   }
 };
+var merchPrintLine = (order) => {
+  const print = [String(order.shirtName || "").trim(), Number(order.shirtNumber) > 0 ? String(order.shirtNumber) : ""].filter(Boolean).join(" ");
+  return print ? `\u2014 print: ${print}` : "";
+};
+var MERCH_KIND_META = {
+  placed: {
+    pill: "ORDER PLACED",
+    pillBg: NAVY,
+    heading: "Your merch order was received",
+    note: "Pay the amount shown to the club account, then upload your payment confirmation screenshot in the merch page or the member portal. The treasurer verifies every payment before your kit is prepared."
+  },
+  proof_received: {
+    pill: "UNDER REVIEW",
+    pillBg: NAVY,
+    heading: "Payment proof received",
+    note: "Your payment confirmation screenshot was received and is now waiting for the treasurer to verify it. You will get an email once it is approved."
+  },
+  approved: {
+    pill: "PAYMENT VERIFIED",
+    pillBg: BLUE,
+    heading: "Payment verified \u2014 your kit is being prepared",
+    note: "The treasurer verified your payment and your official receipt is attached in the following email. Procurement & Logistics will prepare your kit and notify you when it is ready."
+  },
+  rejected: {
+    pill: "PROOF REJECTED",
+    pillBg: "#b91c1c",
+    heading: "Payment proof could not be verified",
+    note: "The treasurer could not verify the screenshot you uploaded. Please re-upload a clear screenshot (or PDF) of your payment confirmation in the member portal."
+  },
+  ready: {
+    pill: "READY",
+    pillBg: "#7c3aed",
+    heading: "Your kit is ready",
+    note: "Your order is packed and ready. Pick it up / receive it at the location you provided, or contact the club to arrange handover."
+  },
+  delivered: {
+    pill: "DELIVERED",
+    pillBg: "#15803d",
+    heading: "Order delivered \u2014 thank you",
+    note: "This order is complete. Thank you for supporting SC Basimbuzi in official colours."
+  }
+};
+var sendMerchMemberEmail = async (to, kind, order) => {
+  const meta = MERCH_KIND_META[kind];
+  const purposeLine = `${order.itemName}${order.size ? ` (${order.size})` : ""} ${merchPrintLine(order)}`.trim();
+  const rows = [
+    ["Order", esc(order.id)],
+    ["Member", esc(order.memberName)],
+    ["Deliver to", esc(order.location || "\u2014")]
+  ];
+  if (order.paymentReference) rows.push(["Payment reference", esc(order.paymentReference)]);
+  if (order.receiptNumber) rows.push(["Receipt issued", esc(order.receiptNumber)]);
+  if (kind === "rejected" && order.rejectionReason) {
+    rows.push(["Reason", esc(order.rejectionReason)]);
+  }
+  if (kind === "delivered" && order.deliveryNote) {
+    rows.push(["Delivery note", esc(order.deliveryNote)]);
+  }
+  const bodyHtml = `
+  ${amountBlock({
+    label: "ORDER TOTAL",
+    amount: formatUgx(order.priceUgx),
+    purpose: purposeLine,
+    chip: `ORDER ${order.id}`
+  })}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:6px 26px 2px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.map(([label, value], i) => detailRow(label, value, i === rows.length - 1)).join("")}
+      </table>
+    </td>
+  </tr></table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:14px 26px 22px;">
+      <div style="font-size:12px; color:#6b7280; line-height:1.7;">${esc(meta.note)}</div>
+    </td>
+  </tr></table>`;
+  return sendViaAnyProvider({
+    to,
+    toName: order.memberName,
+    subject: `SC Basimbuzi order ${order.id} \u2014 ${meta.heading}`,
+    html: emailShell(crestHeader(meta.pill, meta.pillBg), bodyHtml),
+    text: [
+      `SC Basimbuzi \u2014 ${meta.heading}`,
+      `Order: ${order.id}`,
+      `Item: ${purposeLine}`,
+      `Total: ${formatUgx(order.priceUgx)}`,
+      `Deliver to: ${order.location || "\u2014"}`,
+      order.rejectionReason ? `Reason: ${order.rejectionReason}` : "",
+      "",
+      meta.note
+    ].filter(Boolean).join("\n"),
+    tags: [`merch_${kind}`]
+  });
+};
+var buildMerchStaffAlert = (intro, order) => {
+  const purposeLine = `${order.itemName}${order.size ? ` (${order.size})` : ""} ${merchPrintLine(order)}`.trim();
+  const rows = [
+    ["Order", esc(order.id)],
+    ["Member", esc(order.memberName)],
+    ["Item", esc(purposeLine)],
+    ["Amount", esc(formatUgx(order.priceUgx))],
+    ["Deliver to", esc(order.location || "\u2014")]
+  ];
+  if (order.paymentReference) rows.push(["Payment reference", esc(order.paymentReference)]);
+  const html = `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:22px 26px 4px;">
+      <div style="font-size:16px; font-weight:bold; color:${NAVY_DEEP};">${esc(intro)}</div>
+      <p style="font-size:12.5px; color:${INK}; line-height:1.7; margin:8px 0 0;">
+        Open the SC Basimbuzi admin portal, Merchandise tab, to action this order.
+      </p>
+    </td>
+  </tr></table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:6px 26px 22px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.map(([label, value], i) => detailRow(label, value, i === rows.length - 1)).join("")}
+      </table>
+    </td>
+  </tr></table>`;
+  return {
+    html: emailShell(crestHeader("MERCH DESK", NAVY), html),
+    text: [`SC Basimbuzi \u2014 ${intro}`, ...rows.map(([l, v]) => `${l}: ${v.replace(/<[^>]+>/g, "")}`)].join("\n")
+  };
+};
+
+// lib/backend/store.ts
+init_db();
 
 // src/utils/ledgerReconciliation.ts
 var KNOWN_STAFF_PLACEHOLDER_EMAILS = [
@@ -1421,6 +1685,8 @@ var memberRowToMember = (row) => ({
   gender: String(row.gender || ""),
   school: String(row.school || ""),
   house: String(row.house || ""),
+  university: String(row.university || ""),
+  country: String(row.country || "Uganda"),
   preNllPaid: Number(row.pre_nll_paid) || 0,
   spotPaid: Number(row.spot_paid) || 0,
   paidAfter: Number(row.paid_after) || 0,
@@ -1459,6 +1725,8 @@ var sanitizeMemberForClient = (m) => {
     gender: cleanGender,
     school: cleanSchool,
     house: cleanHouse,
+    university: String(m.university || "").trim(),
+    country: String(m.country || "Uganda").trim() || "Uganda",
     preNllPaid,
     spotPaid,
     paidAfter,
@@ -1579,6 +1847,7 @@ var sanitizeMediaUrl = (raw, fallback) => {
 };
 
 // lib/backend/map.ts
+init_permissions();
 var iso = (value) => {
   if (!value) return "";
   const str = String(value);
@@ -1950,7 +2219,21 @@ var check = async (ctx) => {
 
 // lib/backend/handlers/users.ts
 var import_crypto3 = __toESM(require("crypto"));
-var ALLOWED_ROLES = /* @__PURE__ */ new Set(["OWNER", "ADMIN", "ISSUER", "MEDIA"]);
+init_db();
+init_auth();
+init_permissions();
+var ALLOWED_ROLES = /* @__PURE__ */ new Set([
+  "OWNER",
+  "ADMIN",
+  "ISSUER",
+  "MEDIA",
+  "TREASURER",
+  "PROCUREMENT",
+  "SECRETARY",
+  "PRESIDENT",
+  "VICE_PRESIDENT",
+  "SPORTS_DIRECTOR"
+]);
 var ALLOWED_STATUSES = /* @__PURE__ */ new Set(["ACTIVE", "INACTIVE"]);
 var sanitizeUser = (u) => {
   if (!u || typeof u !== "object") return null;
@@ -2205,6 +2488,8 @@ var setUserPassword = async (ctx) => {
 
 // lib/backend/handlers/transactions.ts
 var import_crypto4 = __toESM(require("crypto"));
+init_db();
+init_auth();
 var canIssue = (user) => user.role === "OWNER" || user.role === "ADMIN" || user.role === "ISSUER" || user.permissions.canIssueReceipts;
 var canDelete = (user) => user.role === "OWNER" || user.permissions.canDeleteTransactions;
 var isOutflowLabel = (type) => type === "OUTFLOW" ? "Expense voucher" : "Receipt";
@@ -2440,6 +2725,9 @@ var resendReceipt = async (ctx) => {
 };
 
 // lib/backend/handlers/misc.ts
+init_db();
+init_env();
+init_auth();
 var health = async (_ctx) => {
   const timestamp = (/* @__PURE__ */ new Date()).toISOString();
   if (!isBackendConfigured()) {
@@ -2655,6 +2943,7 @@ var exportLedgerCsv = async (ctx) => {
 };
 
 // lib/backend/handlers/settings.ts
+init_auth();
 var getSettingsHandler = async (ctx) => {
   try {
     const auth = await requireStaff(ctx);
@@ -2694,6 +2983,8 @@ var saveSettingsHandler = async (ctx) => {
 };
 
 // lib/backend/handlers/publicSite.ts
+init_db();
+init_auth();
 var DEFAULT_PUBLIC_SITE = {
   heroHeadline: "Pride of the Community. Built on Unity and Football.",
   heroSubheadline: "Follow SC Basimbuzi matchday updates, club announcements, youth academy milestones, and official supporter membership across the season.",
@@ -2801,7 +3092,8 @@ var DEFAULT_PUBLIC_SITE = {
       sizes: ["S", "M", "L", "XL", "XXL"],
       inStock: true
     }
-  ]
+  ],
+  merchPaymentInfo: ""
 };
 var normalizeSiteShape = (parsed) => ({
   ...DEFAULT_PUBLIC_SITE,
@@ -2893,6 +3185,7 @@ var savePublicSite = async (ctx) => {
       sizes: Array.isArray(m?.sizes) && m.sizes.length > 0 ? m.sizes.map((s) => String(s).trim().slice(0, 12)).filter(Boolean) : ["S", "M", "L", "XL"],
       inStock: m?.inStock !== false
     })) : DEFAULT_PUBLIC_SITE.merch;
+    const merchPaymentInfo = String(incoming.merchPaymentInfo ?? DEFAULT_PUBLIC_SITE.merchPaymentInfo).trim().slice(0, 600);
     const sanitizedContent = {
       heroHeadline: String(incoming.heroHeadline || DEFAULT_PUBLIC_SITE.heroHeadline).trim().slice(0, 180),
       heroSubheadline: String(incoming.heroSubheadline || DEFAULT_PUBLIC_SITE.heroSubheadline).trim().slice(0, 450),
@@ -2907,6 +3200,7 @@ var savePublicSite = async (ctx) => {
       news: sanitizedNews,
       fixtures: sanitizedFixtures,
       merch: sanitizedMerch,
+      merchPaymentInfo,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
       updatedBy: operator.email
     };
@@ -2978,6 +3272,7 @@ var submitInquiry = async (ctx) => {
     const cleanPhone = String(phone || "").trim();
     const cleanEmail = String(email || "").trim().toLowerCase();
     const cleanMessage = String(message || "").trim();
+    const consentAccepted = ctx.body?.consentAccepted === true;
     const allowedInterests = /* @__PURE__ */ new Set(["Membership", "Academy", "Sponsorship", "Merchandise", "General"]);
     if (cleanName.length < 2 || cleanName.length > 100) {
       return fail(400, { success: false, error: "Please enter your full name." });
@@ -2997,6 +3292,7 @@ var submitInquiry = async (ctx) => {
       interest: allowedInterests.has(interest) ? interest : "Membership",
       message: cleanMessage.slice(0, 1e3),
       status: "NEW",
+      consent_accepted: consentAccepted,
       created_at: (/* @__PURE__ */ new Date()).toISOString()
     };
     const { data, error } = await getDb().from("inquiries").insert(row).select().single();
@@ -3041,6 +3337,8 @@ var updateInquiryStatus = async (ctx) => {
 
 // lib/backend/handlers/members.ts
 var import_crypto5 = __toESM(require("crypto"));
+init_db();
+init_auth();
 var canEditMembers = (user) => user.role === "OWNER" || user.permissions.canEditMembers === true;
 var requireMemberEditor = async (ctx, deniedMessage) => {
   const auth = await requireStaff(ctx);
@@ -3311,6 +3609,8 @@ var upsertMember = async (ctx) => {
     const cleanGender = normalizeMemberGender(incoming.gender);
     const cleanSchool = normalizeMemberSchool(incoming.school, incoming.otherSchool);
     const cleanHouse = normalizeMemberHouse(incoming.house, cleanSchool);
+    const cleanUniversity = String(incoming.university || "").trim().slice(0, 80);
+    const cleanCountry = String(incoming.country || "").trim().slice(0, 60) || "Uganda";
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const memberRows = await loadMemberRows();
     const members = memberRows.map(memberRowToMember);
@@ -3369,6 +3669,8 @@ var upsertMember = async (ctx) => {
       });
       const nextSchool = incoming.school !== void 0 ? cleanSchool : normalizeMemberSchool(existing.school);
       const nextHouse = isHouseEligibleSchool(nextSchool) ? incoming.house !== void 0 ? cleanHouse : normalizeMemberHouse(existing.house, nextSchool) : "";
+      const nextUniversity = incoming.university !== void 0 ? cleanUniversity : String(existing.university || "");
+      const nextCountry = incoming.country !== void 0 ? cleanCountry : String(existing.country || "Uganda") || "Uganda";
       const updatedRecord = {
         ...existing,
         name: cleanName,
@@ -3378,6 +3680,8 @@ var upsertMember = async (ctx) => {
         gender: nextGender,
         school: nextSchool,
         house: nextHouse,
+        university: nextUniversity,
+        country: nextCountry,
         expectedTargetUgx: totals.expectedTargetUgx,
         totalContributed: totals.totalContributed,
         remainingUgx: totals.remainingUgx,
@@ -3395,6 +3699,8 @@ var upsertMember = async (ctx) => {
           gender: nextGender,
           school: nextSchool,
           house: nextHouse,
+          university: nextUniversity,
+          country: nextCountry,
           expected_target_ugx: totals.expectedTargetUgx,
           total_contributed: totals.totalContributed,
           remaining_ugx: totals.remainingUgx,
@@ -3437,6 +3743,8 @@ var upsertMember = async (ctx) => {
       gender: cleanGender,
       school: cleanSchool,
       house: cleanHouse,
+      university: cleanUniversity,
+      country: cleanCountry,
       preNllPaid: 0,
       spotPaid: 0,
       paidAfter: 0,
@@ -3463,6 +3771,8 @@ var upsertMember = async (ctx) => {
       gender: cleanGender,
       school: cleanSchool,
       house: cleanHouse,
+      university: cleanUniversity,
+      country: cleanCountry,
       expected_target_ugx: newExpectedTarget,
       remaining_ugx: newExpectedTarget,
       dues_status: newRecord.duesStatus,
@@ -3826,6 +4136,8 @@ var reviewSubmission = async (ctx) => {
       const cleanSchool = normalizeMemberSchool(sub.submitted_school || member.school);
       const cleanGender = normalizeMemberGender(sub.submitted_gender || member.gender);
       const cleanHouse = normalizeMemberHouse(sub.submitted_house || member.house, cleanSchool);
+      const cleanUniversity = String(sub.submitted_university || member.university || "").trim().slice(0, 80);
+      const cleanCountry = String(sub.submitted_country || member.country || "Uganda").trim().slice(0, 60) || "Uganda";
       const nextTarget = resolveMemberExpectedTarget(member.expectedTargetUgx, cleanGender, prevGender);
       const histPaid = Math.max(0, Number(member.historicalPaid ?? member.totalContributed) || 0);
       const livePaid = Math.max(0, Number(member.livePaid) || 0);
@@ -3839,6 +4151,8 @@ var reviewSubmission = async (ctx) => {
         gender: cleanGender,
         school: cleanSchool,
         house: cleanHouse,
+        university: cleanUniversity,
+        country: cleanCountry,
         expectedTargetUgx: nextTarget,
         remainingUgx: nextTarget > 0 ? Math.max(0, nextTarget - totalContributed) : 0,
         duesStatus: computeDuesStatus(totalContributed, nextTarget),
@@ -3857,6 +4171,8 @@ var reviewSubmission = async (ctx) => {
           gender: cleanGender,
           school: cleanSchool,
           house: cleanHouse,
+          university: cleanUniversity,
+          country: cleanCountry,
           expected_target_ugx: nextTarget,
           remaining_ugx: updatedMember.remainingUgx,
           dues_status: updatedMember.duesStatus,
@@ -3923,6 +4239,8 @@ var reconcileLedger = async (ctx) => {
 };
 
 // lib/backend/handlers/me.ts
+init_db();
+init_auth();
 var loadMembers = async () => {
   const { data, error } = await getDb().from("members").select("*").limit(2e4);
   if (error) throw new Error(error.message);
@@ -3959,6 +4277,7 @@ var fetchRegisteredMemberData = async (cleanEmail, memberId = "") => {
     const type = String(tx?.type || "INFLOW").toUpperCase();
     const status = String(tx?.payment_status || "COMPLETED").toUpperCase();
     if (type === "OUTFLOW" || rec.startsWith("EXP-") || status === "CANCELLED") continue;
+    if (String(tx?.category || "").trim() === "Merchandise") continue;
     if (covered.has(rec)) continue;
     const rawEm = String(tx?.email || "").trim().toLowerCase();
     const txEmail = rawEm && !isStaffOrPlaceholderEmail(rawEm, tx?.payer_name) ? rawEm : "";
@@ -4279,6 +4598,8 @@ var meClaimLookup = async (ctx) => {
         gender: normalizeMemberGender(member.gender),
         school: claimSchool,
         house: normalizeMemberHouse(member.house, claimSchool),
+        university: String(member.university || ""),
+        country: String(member.country || "Uganda"),
         preNllPaid: Math.max(0, Number(member.pre_nll_paid) || 0),
         spotPaid: Math.max(0, Number(member.spot_paid) || 0),
         paidAfter: Math.max(0, Number(member.paid_after) || 0),
@@ -4312,6 +4633,9 @@ var meClaimSubmit = async (ctx) => {
     const submittedGender = normalizeMemberGender(ctx.body?.gender);
     const submittedSchool = normalizeMemberSchool(ctx.body?.school, ctx.body?.otherSchool);
     const submittedHouse = normalizeMemberHouse(ctx.body?.house, submittedSchool);
+    const submittedUniversity = String(ctx.body?.university || "").trim().slice(0, 80);
+    const submittedCountry = String(ctx.body?.country || "").trim().slice(0, 60) || "Uganda";
+    const consentAccepted = ctx.body?.consentAccepted === true;
     if (submittedName.length < 2) {
       return fail(400, { success: false, error: "Enter your full name." });
     }
@@ -4362,6 +4686,9 @@ var meClaimSubmit = async (ctx) => {
       submitted_gender: submittedGender,
       submitted_school: submittedSchool,
       submitted_house: submittedHouse,
+      submitted_university: submittedUniversity,
+      submitted_country: submittedCountry,
+      consent_accepted: consentAccepted,
       pre_nll_paid: Math.max(0, Number(targetMember.preNllPaid) || 0),
       spot_paid: Math.max(0, Number(targetMember.spotPaid) || 0),
       paid_after: Math.max(0, Number(targetMember.paidAfter) || 0),
@@ -4396,6 +4723,9 @@ var meUpdateProfile = async (ctx) => {
     const cleanGender = normalizeMemberGender(ctx.body?.gender);
     const cleanSchool = normalizeMemberSchool(ctx.body?.school, ctx.body?.otherSchool);
     const cleanHouse = normalizeMemberHouse(ctx.body?.house, cleanSchool);
+    const cleanUniversity = String(ctx.body?.university || "").trim().slice(0, 80);
+    const cleanCountry = String(ctx.body?.country || "").trim().slice(0, 60) || "Uganda";
+    const consentAccepted = ctx.body?.consentAccepted === true;
     if (cleanName.length < 2) {
       return fail(400, { success: false, error: "Full name is required." });
     }
@@ -4432,6 +4762,8 @@ var meUpdateProfile = async (ctx) => {
         gender: cleanGender,
         school: cleanSchool,
         house: cleanHouse,
+        university: cleanUniversity,
+        country: cleanCountry,
         expectedTargetUgx: nextTarget,
         remainingUgx: nextTarget > 0 ? Math.max(0, nextTarget - totalContributed) : 0,
         duesStatus: computeDuesStatus(totalContributed, nextTarget),
@@ -4447,10 +4779,14 @@ var meUpdateProfile = async (ctx) => {
           gender: cleanGender,
           school: cleanSchool,
           house: cleanHouse,
+          university: cleanUniversity,
+          country: cleanCountry,
           expected_target_ugx: nextTarget,
           remaining_ugx: savedRecord.remainingUgx,
           dues_status: savedRecord.duesStatus,
           profile_status: savedRecord.profileStatus,
+          consent_version: consentAccepted ? "2026-12" : void 0,
+          consent_at: consentAccepted ? nowIso : void 0,
           updated_at: nowIso
         },
         { onConflict: "id" }
@@ -4471,6 +4807,8 @@ var meUpdateProfile = async (ctx) => {
         gender: cleanGender,
         school: cleanSchool,
         house: cleanHouse,
+        university: cleanUniversity,
+        country: cleanCountry,
         preNllPaid: 0,
         spotPaid: 0,
         paidAfter: 0,
@@ -4499,10 +4837,14 @@ var meUpdateProfile = async (ctx) => {
         gender: cleanGender,
         school: cleanSchool,
         house: cleanHouse,
+        university: cleanUniversity,
+        country: cleanCountry,
         expected_target_ugx: standardTarget,
         remaining_ugx: standardTarget,
         dues_status: savedRecord.duesStatus,
         profile_status: savedRecord.profileStatus,
+        consent_version: consentAccepted ? "2026-12" : void 0,
+        consent_at: consentAccepted ? nowIso : void 0,
         payment_count: 0,
         source: "LIVE_RECEIPT",
         created_at: nowIso,
@@ -4514,6 +4856,1792 @@ var meUpdateProfile = async (ctx) => {
       success: true,
       message: "Your member contact details have been updated.",
       data: sanitizeMemberForClient(savedRecord)
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+
+// lib/backend/handlers/merch.ts
+var import_crypto6 = __toESM(require("crypto"));
+init_db();
+init_auth();
+
+// lib/backend/notify.ts
+init_db();
+var isPlausibleEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+var notifyStaffRoles = async (roles, subject, html, text) => {
+  const result = { recipients: 0, sent: 0, failed: 0, errors: [] };
+  try {
+    const { data, error } = await getDb().from("app_users").select("email, name").in("role", roles).eq("status", "ACTIVE");
+    if (error) {
+      result.errors.push(error.message);
+      return result;
+    }
+    const seen = /* @__PURE__ */ new Set();
+    for (const row of data || []) {
+      const email = String(row?.email || "").trim().toLowerCase();
+      if (!email || !isPlausibleEmail(email) || seen.has(email)) continue;
+      seen.add(email);
+      result.recipients += 1;
+      try {
+        const sent = await sendViaAnyProvider({
+          to: email,
+          toName: String(row?.name || email.split("@")[0]),
+          subject,
+          html,
+          text
+        });
+        if (sent.status === "ok") result.sent += 1;
+        else {
+          result.failed += 1;
+          result.errors.push(`${email}: ${sent.detail || sent.reason}`);
+        }
+      } catch (err) {
+        result.failed += 1;
+        result.errors.push(`${email}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  } catch (err) {
+    result.errors.push(err instanceof Error ? err.message : String(err));
+  }
+  return result;
+};
+
+// lib/backend/storage.ts
+init_db();
+var BUCKET_PROOFS = "payment-proofs";
+var BUCKET_DOCUMENTS = "club-documents";
+var ALLOWED_MIMES = {
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "application/pdf": "pdf"
+};
+var uploadPrivateFile = async (bucket, folder, dataUrl, maxBytes = 4 * 1024 * 1024) => {
+  const value = String(dataUrl ?? "").trim();
+  const match = value.match(/^data:([a-z]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i);
+  if (!match) {
+    return { ok: false, error: "Upload a valid JPG, PNG, WEBP image or PDF file." };
+  }
+  const mime = match[1].toLowerCase();
+  const ext = ALLOWED_MIMES[mime];
+  if (!ext) {
+    return { ok: false, error: "Only JPG, PNG, WEBP and PDF files are allowed." };
+  }
+  const buffer = Buffer.from(match[2], "base64");
+  if (buffer.length === 0) return { ok: false, error: "The selected file is empty." };
+  if (buffer.length > maxBytes) {
+    return { ok: false, error: `File must be smaller than ${Math.round(maxBytes / (1024 * 1024))} MB.` };
+  }
+  const safeBase = String(folder || "file").replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 80);
+  const path = `${safeBase}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await getDb().storage.from(bucket).upload(path, buffer, { contentType: mime, upsert: false });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, path, size: buffer.length, ext };
+};
+var getPrivateFileUrl = async (bucket, path, seconds = 300) => {
+  if (!path) return null;
+  try {
+    const { data, error } = await getDb().storage.from(bucket).createSignedUrl(path, seconds);
+    if (error || !data?.signedUrl) return null;
+    return data.signedUrl;
+  } catch {
+    return null;
+  }
+};
+
+// lib/backend/merch-logic.ts
+var MERCH_ORDER_STATUSES = [
+  "PLACED",
+  "PAYMENT_SUBMITTED",
+  "PAYMENT_APPROVED",
+  "READY",
+  "DELIVERED",
+  "REJECTED",
+  "CANCELLED"
+];
+var MERCH_EXPENSE_CATEGORY = "Merchandise Production";
+var MERCH_RECEIPT_CATEGORY = "Merchandise";
+var ALLOWED_TRANSITIONS = {
+  PLACED: ["PAYMENT_SUBMITTED", "CANCELLED"],
+  PAYMENT_SUBMITTED: ["PAYMENT_APPROVED", "REJECTED", "CANCELLED"],
+  REJECTED: ["PAYMENT_SUBMITTED", "CANCELLED"],
+  PAYMENT_APPROVED: ["READY", "CANCELLED"],
+  READY: ["DELIVERED", "CANCELLED"],
+  DELIVERED: [],
+  CANCELLED: []
+};
+var canTransition = (from, to) => {
+  const allowed = ALLOWED_TRANSITIONS[from];
+  return Array.isArray(allowed) && allowed.includes(to);
+};
+var ACTION_TARGET = {
+  approve: "PAYMENT_APPROVED",
+  reject: "REJECTED",
+  ready: "READY",
+  deliver: "DELIVERED",
+  proof_upload: "PAYMENT_SUBMITTED",
+  cancel: "CANCELLED"
+};
+var targetStatusForAction = (action) => ACTION_TARGET[String(action)] || null;
+var memberCanCancelFrom = ["PLACED", "PAYMENT_SUBMITTED", "REJECTED"];
+var validateShirtName = (raw) => {
+  const value = String(raw ?? "").trim().replace(/\s+/g, " ");
+  if (!value) return { status: "ok", value: "" };
+  if (value.length < 2 || value.length > 20) {
+    return { status: "error", error: "Shirt name must be 2-20 characters." };
+  }
+  if (!/^[A-Za-z .'`-]+$/.test(value)) {
+    return { status: "error", error: "Shirt name may only contain letters, spaces, dots, apostrophes and hyphens." };
+  }
+  return { status: "ok", value };
+};
+var validateShirtNumber = (raw) => {
+  const text = String(raw ?? "").trim();
+  if (!text) return { status: "ok", value: 0 };
+  if (!/^\d{1,2}$/.test(text) || Number(text) < 1 || Number(text) > 99) {
+    return { status: "error", error: "Shirt number must be a whole number between 1 and 99." };
+  }
+  return { status: "ok", value: Number(text) };
+};
+var validateLocation = (raw) => {
+  const value = String(raw ?? "").trim().replace(/\s+/g, " ").slice(0, 160);
+  if (value.length < 3) {
+    return { status: "error", error: "Enter your delivery location (area / campus / town)." };
+  }
+  return { status: "ok", value };
+};
+var PROOF_MIMES = {
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "application/pdf": "pdf"
+};
+var parseProofDataUrl = (raw, maxBytes = 4 * 1024 * 1024) => {
+  const dataUrl = String(raw ?? "").trim();
+  if (!dataUrl) return { status: "error", error: "Payment screenshot is required." };
+  const match = dataUrl.match(/^data:([a-z]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i);
+  if (!match) {
+    return { status: "error", error: "Upload a valid JPG, PNG, WEBP or PDF payment proof." };
+  }
+  const mime = match[1].toLowerCase();
+  const ext = PROOF_MIMES[mime];
+  if (!ext) {
+    return { status: "error", error: "Payment proof must be a JPG, PNG, WEBP image or a PDF." };
+  }
+  const buffer = Buffer.from(match[2], "base64");
+  if (buffer.length === 0) return { status: "error", error: "The uploaded file appears to be empty." };
+  if (buffer.length > maxBytes) {
+    return { status: "error", error: "Payment proof must be smaller than 4 MB. Compress or screenshot the confirmation again." };
+  }
+  return { status: "ok", mime, ext, buffer };
+};
+var REVENUE_STATUSES = ["PAYMENT_APPROVED", "READY", "DELIVERED"];
+var computeMerchAnalytics = (orders, spendRows, month) => {
+  const inMonth = (dateStr) => !month || String(dateStr || "").slice(0, 7) === month;
+  const statusCounts = MERCH_ORDER_STATUSES.reduce(
+    (acc, s) => ({ ...acc, [s]: 0 }),
+    {}
+  );
+  const unitsByItem = /* @__PURE__ */ new Map();
+  const members = /* @__PURE__ */ new Set();
+  let revenueUgx = 0;
+  let revenueOrders = 0;
+  for (const order of orders) {
+    if (!inMonth(String(order.created_at || ""))) continue;
+    const status = String(order.status || "PLACED");
+    if (statusCounts[status] === void 0) continue;
+    statusCounts[status] += 1;
+    if (order.member_id) members.add(String(order.member_id));
+    const amount = Math.max(0, Number(order.price_ugx) || 0);
+    if (REVENUE_STATUSES.includes(status)) {
+      revenueUgx += amount;
+      revenueOrders += 1;
+    }
+    const key = `${order.item_name}|${order.size}`;
+    if (status !== "CANCELLED") {
+      const bucket = unitsByItem.get(key) || { itemName: String(order.item_name || ""), size: String(order.size || ""), units: 0, amountUgx: 0 };
+      bucket.units += 1;
+      bucket.amountUgx += amount;
+      unitsByItem.set(key, bucket);
+    }
+  }
+  let supplierSpendUgx = 0;
+  let supplierPayments = 0;
+  for (const row of spendRows) {
+    if (!inMonth(String(row.date || ""))) continue;
+    const amount = Math.max(0, Number(row.amount) || 0);
+    supplierSpendUgx += amount;
+    supplierPayments += 1;
+  }
+  const totalOrders = MERCH_ORDER_STATUSES.reduce((sum, s) => sum + statusCounts[s], 0);
+  return {
+    totalOrders,
+    distinctMembers: members.size,
+    statusCounts,
+    revenueUgx,
+    revenueOrders,
+    supplierSpendUgx,
+    supplierPayments,
+    marginUgx: revenueUgx - supplierSpendUgx,
+    unitsByItem: Array.from(unitsByItem.values()).sort((a, b) => b.units - a.units)
+  };
+};
+var describeOrderItem = (order) => {
+  const parts = [String(order.item_name || "Merch item")];
+  if (order.size) parts.push(`(${order.size})`);
+  const print = [String(order.shirt_name || "").trim(), Number(order.shirt_number) > 0 ? String(order.shirt_number) : ""].filter(Boolean).join(" ");
+  if (print) parts.push(`\u2014 print: ${print}`);
+  return parts.join(" ");
+};
+
+// lib/backend/handlers/merch.ts
+var verifyMember = async (ctx) => {
+  const auth = String(ctx.headers.authorization || ctx.headers.Authorization || "").trim();
+  if (!auth.toLowerCase().startsWith("bearer ")) return null;
+  const { verifyToken: verifyToken2 } = await Promise.resolve().then(() => (init_auth(), auth_exports));
+  const payload = verifyToken2(auth.slice(7).trim());
+  if (!payload || payload.kind !== "member") return null;
+  return {
+    email: String(payload.sub || "").trim().toLowerCase(),
+    memberId: String(payload.memberId || "")
+  };
+};
+var loadMemberForSession = async (email, memberId) => {
+  const { data, error } = await getDb().from("members").select("*").limit(2e4);
+  if (error) throw new Error(error.message);
+  const rows = data || [];
+  const byEmail = rows.find(
+    (m) => String(m.email || "").trim().toLowerCase() === email
+  );
+  const row = (memberId ? rows.find((m) => String(m.id) === memberId) : void 0) || byEmail;
+  return row ? memberRowToMember(row) : null;
+};
+var mapOrderRow = (row) => ({
+  id: String(row.id || ""),
+  memberId: String(row.member_id || ""),
+  memberName: String(row.member_name || ""),
+  memberEmail: String(row.member_email || ""),
+  memberPhone: String(row.member_phone || ""),
+  itemId: String(row.item_id || ""),
+  itemName: String(row.item_name || ""),
+  size: String(row.size || ""),
+  shirtName: String(row.shirt_name || ""),
+  shirtNumber: Number(row.shirt_number) || 0,
+  priceUgx: Math.max(0, Number(row.price_ugx) || 0),
+  status: String(row.status || "PLACED"),
+  paymentReference: String(row.payment_reference || ""),
+  location: String(row.location || ""),
+  notes: String(row.notes || ""),
+  hasProof: Boolean(row.proof_path),
+  proofUploadedAt: row.proof_uploaded_at ? String(row.proof_uploaded_at) : void 0,
+  rejectionReason: row.rejection_reason ? String(row.rejection_reason) : void 0,
+  approvedBy: row.approved_by ? String(row.approved_by) : void 0,
+  approvedAt: row.approved_at ? String(row.approved_at) : void 0,
+  readyBy: row.ready_by ? String(row.ready_by) : void 0,
+  readyAt: row.ready_at ? String(row.ready_at) : void 0,
+  deliveredBy: row.delivered_by ? String(row.delivered_by) : void 0,
+  deliveredAt: row.delivered_at ? String(row.delivered_at) : void 0,
+  deliveryNote: row.delivery_note ? String(row.delivery_note) : void 0,
+  cancelledBy: row.cancelled_by ? String(row.cancelled_by) : void 0,
+  cancelReason: row.cancel_reason ? String(row.cancel_reason) : void 0,
+  receiptNumber: row.receipt_number ? String(row.receipt_number) : void 0,
+  createdAt: String(row.created_at || ""),
+  updatedAt: String(row.updated_at || "")
+});
+var loadOrderRow = async (orderId) => {
+  const { data, error } = await getDb().from("merch_orders").select("*").eq("id", orderId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data || null;
+};
+var recordEvent = async (orderId, actor, fromStatus, toStatus, note) => {
+  await getDb().from("merch_events").insert({
+    order_id: orderId,
+    actor_email: actor,
+    from_status: fromStatus,
+    to_status: toStatus,
+    note: note || "",
+    created_at: (/* @__PURE__ */ new Date()).toISOString()
+  });
+};
+var merchEmailPayload = (order) => ({
+  id: String(order.id),
+  memberName: String(order.member_name || ""),
+  itemName: String(order.item_name || ""),
+  size: String(order.size || ""),
+  shirtName: String(order.shirt_name || ""),
+  shirtNumber: Number(order.shirt_number) || 0,
+  priceUgx: Math.max(0, Number(order.price_ugx) || 0),
+  location: String(order.location || ""),
+  paymentReference: String(order.payment_reference || ""),
+  rejectionReason: String(order.rejection_reason || ""),
+  deliveryNote: String(order.delivery_note || ""),
+  receiptNumber: String(order.receipt_number || "")
+});
+var sendStatusEmail = async (kind, order, alertRoles, alertIntro) => {
+  try {
+    if (!isEmailEnabled()) return;
+    const payload = merchEmailPayload(order);
+    const email = String(order.member_email || "").trim().toLowerCase();
+    if (email) {
+      const sent = await sendMerchMemberEmail(email, kind, payload);
+      if (sent.status === "error") {
+        await logAudit({
+          user: "Merch System",
+          userEmail: email,
+          action: "EMAIL_FAILED",
+          receiptNumber: order.id,
+          description: `Merch ${kind} email for ${order.id} failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
+        });
+      }
+    }
+    if (alertRoles && alertRoles.length > 0) {
+      const alert = buildMerchStaffAlert(
+        alertIntro || "Merch order status update",
+        payload
+      );
+      const notify = await notifyStaffRoles(
+        alertRoles,
+        `SC Basimbuzi order ${order.id} \u2014 ${describeOrderItem(payload)}`,
+        alert.html,
+        alert.text
+      );
+      if (notify.failed > 0) {
+        await logAudit({
+          user: "Merch System",
+          userEmail: "",
+          action: "EMAIL_FAILED",
+          receiptNumber: order.id,
+          description: `Merch staff alert for ${order.id}: ${notify.failed}/${notify.recipients} failed. ${notify.errors.slice(0, 2).join("; ")}`
+        });
+      }
+    }
+  } catch (err) {
+    console.error("sendStatusEmail failed:", err instanceof Error ? err.message : err);
+  }
+};
+var canSeeMerch = (user) => user.role === "OWNER" || user.role === "ADMIN" || user.role === "TREASURER" || user.role === "PROCUREMENT" || user.permissions.canApproveMerchPayments === true || user.permissions.canFulfilMerch === true;
+var canApprove = (user) => user.role === "OWNER" || user.role === "ADMIN" || user.role === "TREASURER" || user.permissions.canApproveMerchPayments === true;
+var canFulfil = (user) => user.role === "OWNER" || user.role === "ADMIN" || user.permissions.canFulfilMerch === true;
+var canCancelStaff = (user) => user.role === "OWNER" || user.role === "ADMIN" || user.role === "TREASURER";
+var meCreateOrder = async (ctx) => {
+  try {
+    const member = await verifyMember(ctx);
+    if (!member) {
+      return fail(401, { success: false, error: "Please sign in as a member to order merch." });
+    }
+    const record = await loadMemberForSession(member.email, member.memberId);
+    if (!record) {
+      return fail(403, { success: false, error: "No member record matches your session. Contact the club secretariat." });
+    }
+    const body = ctx.body || {};
+    const itemId = String(body.itemId || "").trim();
+    const size = String(body.size || "").trim().slice(0, 12);
+    if (!itemId) return fail(400, { success: false, error: "Select an item to order." });
+    if (!size) return fail(400, { success: false, error: "Select a size." });
+    const { data: siteRow } = await getDb().from("site_content").select("content").eq("id", 1).maybeSingle();
+    const site = siteRow?.content && typeof siteRow.content === "object" ? siteRow.content : {};
+    const items = Array.isArray(site.merch) ? site.merch : [];
+    const item = items.find((m) => String(m?.id || "") === itemId);
+    if (!item) return fail(400, { success: false, error: "That item is no longer available." });
+    if (item.inStock === false) return fail(400, { success: false, error: "That item is currently out of stock." });
+    const sizes = Array.isArray(item.sizes) && item.sizes.length > 0 ? item.sizes : ["S", "M", "L", "XL"];
+    if (!sizes.includes(size)) return fail(400, { success: false, error: "Select a valid size for this item." });
+    const priceUgx = Math.max(0, Number(item.priceUgx) || 0);
+    if (priceUgx <= 0) return fail(400, { success: false, error: "This item has no price configured yet. Please contact the club." });
+    const shirtName = validateShirtName(body.shirtName);
+    if (shirtName.status === "error") return fail(400, { success: false, error: shirtName.error });
+    const shirtNumber = validateShirtNumber(body.shirtNumber);
+    if (shirtNumber.status === "error") return fail(400, { success: false, error: shirtNumber.error });
+    const location = validateLocation(body.location);
+    if (location.status === "error") return fail(400, { success: false, error: location.error });
+    const notes = String(body.notes || "").trim().slice(0, 300);
+    const paymentReference = String(body.paymentReference || "").trim().slice(0, 80);
+    const proof = body.proofDataUrl ? parseProofDataUrl(body.proofDataUrl) : { status: "none" };
+    if (proof.status === "error") {
+      return fail(400, { success: false, error: proof.error });
+    }
+    const { count: openCount } = await getDb().from("merch_orders").select("id", { count: "exact", head: true }).eq("member_id", String(record.id)).in("status", ["PLACED", "PAYMENT_SUBMITTED", "PAYMENT_APPROVED", "READY"]);
+    if ((openCount || 0) >= 10) {
+      return fail(429, {
+        success: false,
+        error: "You already have 10 open orders. Please wait for them to be delivered or contact the club."
+      });
+    }
+    const year = nowDateStr().slice(0, 4);
+    const orderId = await nextReceiptNumber(`MER-${year}`);
+    let proofPath = "";
+    let proofAt = null;
+    if (proof.status === "ok") {
+      const upload = await uploadPrivateFile(BUCKET_PROOFS, `orders/${orderId}`, body.proofDataUrl);
+      if (!upload.ok) return fail(400, { success: false, error: upload.error });
+      proofPath = upload.path;
+      proofAt = (/* @__PURE__ */ new Date()).toISOString();
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const status = proofPath ? "PAYMENT_SUBMITTED" : "PLACED";
+    const insertRow = {
+      id: orderId,
+      member_id: String(record.id),
+      member_name: String(record.name || ""),
+      member_email: String(record.email || member.email || "").trim().toLowerCase(),
+      member_phone: String(record.phone || ""),
+      item_id: itemId,
+      item_name: String(item.name || "Club item").slice(0, 100),
+      size,
+      shirt_name: shirtName.value,
+      shirt_number: shirtNumber.value,
+      price_ugx: priceUgx,
+      status,
+      payment_reference: paymentReference,
+      location: location.value,
+      notes,
+      proof_path: proofPath,
+      proof_uploaded_at: proofAt,
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+    const { error: insErr } = await getDb().from("merch_orders").insert(insertRow);
+    if (insErr) throw new Error(insErr.message);
+    await recordEvent(orderId, `member:${member.email}`, "", status, proofPath ? "Order placed with payment proof" : "Order placed (proof pending)");
+    await logAudit({
+      user: String(record.name || member.email),
+      userEmail: member.email,
+      action: "MERCH_ORDER_PLACED",
+      receiptNumber: orderId,
+      description: `Member ${record.name} placed merch order ${orderId}: ${describeOrderItem(insertRow)} \u2014 UGX ${priceUgx.toLocaleString()} (${status}).`
+    });
+    await sendStatusEmail(status === "PAYMENT_SUBMITTED" ? "placed" : "placed", insertRow, ["TREASURER", "OWNER"], `New merch order placed${proofPath ? " with payment proof" : " \u2014 proof pending"}`);
+    return ok({
+      success: true,
+      data: mapOrderRow(insertRow),
+      message: proofPath ? `Order ${orderId} placed. Your payment proof will be verified by the treasurer.` : `Order ${orderId} placed. Upload your payment screenshot to move it forward.`
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var meListMyOrders = async (ctx) => {
+  try {
+    const member = await verifyMember(ctx);
+    if (!member) {
+      return fail(401, { success: false, error: "Please sign in as a member to view your orders." });
+    }
+    const record = await loadMemberForSession(member.email, member.memberId);
+    if (!record) {
+      return ok({ success: true, data: { orders: [], events: {} } });
+    }
+    const { data, error } = await getDb().from("merch_orders").select("*").eq("member_id", String(record.id)).order("created_at", { ascending: false }).limit(200);
+    if (error) throw new Error(error.message);
+    const orders = (data || []).map(mapOrderRow);
+    const orderIds = orders.map((o) => o.id);
+    const eventsByOrder = {};
+    if (orderIds.length > 0) {
+      const { data: events } = await getDb().from("merch_events").select("*").in("order_id", orderIds).order("created_at", { ascending: true });
+      for (const ev of events || []) {
+        const list = eventsByOrder[String(ev.order_id)] || [];
+        list.push({
+          id: String(ev.id),
+          actor: String(ev.actor_email || ""),
+          fromStatus: String(ev.from_status || ""),
+          toStatus: String(ev.to_status || ""),
+          note: String(ev.note || ""),
+          createdAt: String(ev.created_at || "")
+        });
+        eventsByOrder[String(ev.order_id)] = list;
+      }
+    }
+    return ok({ success: true, data: { orders, events: eventsByOrder } });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var meUploadProof = async (ctx) => {
+  try {
+    const member = await verifyMember(ctx);
+    if (!member) {
+      return fail(401, { success: false, error: "Please sign in as a member to upload your payment proof." });
+    }
+    const orderId = getParam(ctx, "id").trim();
+    const row = await loadOrderRow(orderId);
+    if (!row) return fail(404, { success: false, error: "Order not found." });
+    if (String(row.member_id) !== String(member.memberId || "") && String(row.member_email).toLowerCase() !== member.email) {
+      return fail(403, { success: false, error: "This order belongs to another member." });
+    }
+    const target = targetStatusForAction("proof_upload");
+    if (!canTransition(String(row.status), target)) {
+      return fail(400, {
+        success: false,
+        error: `This order is ${String(row.status)} \u2014 payment proof can no longer be uploaded. Contact the club if this is wrong.`
+      });
+    }
+    const proof = parseProofDataUrl(ctx.body?.proofDataUrl);
+    if (proof.status === "error") return fail(400, { success: false, error: proof.error });
+    const upload = await uploadPrivateFile(BUCKET_PROOFS, `orders/${orderId}`, ctx.body?.proofDataUrl);
+    if (!upload.ok) return fail(400, { success: false, error: upload.error });
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const { data: updated, error: updErr } = await getDb().from("merch_orders").update({
+      status: "PAYMENT_SUBMITTED",
+      proof_path: upload.path,
+      proof_uploaded_at: nowIso,
+      rejection_reason: "",
+      updated_at: nowIso
+    }).eq("id", orderId).select().single();
+    if (updErr) throw new Error(updErr.message);
+    await recordEvent(orderId, `member:${member.email}`, String(row.status), "PAYMENT_SUBMITTED", "Payment proof uploaded");
+    await logAudit({
+      user: String(row.member_name || member.email),
+      userEmail: member.email,
+      action: "MERCH_PROOF_UPLOADED",
+      receiptNumber: orderId,
+      description: `Payment proof uploaded for merch order ${orderId}.`
+    });
+    await sendStatusEmail("proof_received", updated, ["TREASURER", "OWNER"], "Payment proof uploaded \u2014 awaiting your verification");
+    return ok({ success: true, data: mapOrderRow(updated), message: "Payment proof uploaded. The treasurer will verify it shortly." });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var meCancelOrder = async (ctx) => {
+  try {
+    const member = await verifyMember(ctx);
+    if (!member) {
+      return fail(401, { success: false, error: "Please sign in as a member to cancel your order." });
+    }
+    const orderId = getParam(ctx, "id").trim();
+    const row = await loadOrderRow(orderId);
+    if (!row) return fail(404, { success: false, error: "Order not found." });
+    if (String(row.member_id) !== String(member.memberId || "") && String(row.member_email).toLowerCase() !== member.email) {
+      return fail(403, { success: false, error: "This order belongs to another member." });
+    }
+    if (!memberCanCancelFrom.includes(String(row.status))) {
+      return fail(400, {
+        success: false,
+        error: "This order has already been approved. Ask the club treasurer or owner to cancel it."
+      });
+    }
+    const reason = String(ctx.body?.reason || "").trim().slice(0, 200) || "Cancelled by member";
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const { data: updated, error: updErr } = await getDb().from("merch_orders").update({
+      status: "CANCELLED",
+      cancelled_by: `member:${member.email}`,
+      cancel_reason: reason,
+      updated_at: nowIso
+    }).eq("id", orderId).select().single();
+    if (updErr) throw new Error(updErr.message);
+    await recordEvent(orderId, `member:${member.email}`, String(row.status), "CANCELLED", reason);
+    await logAudit({
+      user: String(row.member_name || member.email),
+      userEmail: member.email,
+      action: "MERCH_CANCELLED",
+      receiptNumber: orderId,
+      description: `Merch order ${orderId} cancelled by member.`
+    });
+    return ok({ success: true, data: mapOrderRow(updated), message: "Order cancelled." });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var listEventMap = async (orderIds) => {
+  const eventsByOrder = {};
+  if (orderIds.length === 0) return eventsByOrder;
+  const { data: events } = await getDb().from("merch_events").select("*").in("order_id", orderIds).order("created_at", { ascending: true });
+  for (const ev of events || []) {
+    const list = eventsByOrder[String(ev.order_id)] || [];
+    list.push({
+      id: String(ev.id),
+      actor: String(ev.actor_email || ""),
+      fromStatus: String(ev.from_status || ""),
+      toStatus: String(ev.to_status || ""),
+      note: String(ev.note || ""),
+      createdAt: String(ev.created_at || "")
+    });
+    eventsByOrder[String(ev.order_id)] = list;
+  }
+  return eventsByOrder;
+};
+var adminListOrders = async (ctx) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    if (!canSeeMerch(auth.user)) {
+      return fail(403, { success: false, error: "ACCESS DENIED: Merchandise tab access is limited to the treasurer, procurement & logistics officer, and administrators." });
+    }
+    const statusFilter = String(ctx.query.status || "").trim().toUpperCase();
+    const q = String(ctx.query.q || "").trim().toLowerCase();
+    const { data, error } = await getDb().from("merch_orders").select("*").order("created_at", { ascending: false }).limit(1e3);
+    if (error) throw new Error(error.message);
+    let rows = data || [];
+    if (statusFilter && statusFilter !== "ALL") {
+      rows = rows.filter((r) => String(r.status).toUpperCase() === statusFilter);
+    }
+    if (q) {
+      rows = rows.filter(
+        (r) => `${r.id} ${r.member_name} ${r.member_email} ${r.item_name} ${r.location}`.toLowerCase().includes(q)
+      );
+    }
+    const orders = rows.map(mapOrderRow);
+    const eventsByOrder = await listEventMap(orders.slice(0, 200).map((o) => o.id));
+    const counts = await getDb().from("merch_orders").select("status");
+    const statusCounts = {};
+    for (const row of counts.data || []) {
+      const s = String(row.status || "");
+      statusCounts[s] = (statusCounts[s] || 0) + 1;
+    }
+    return ok({
+      success: true,
+      data: { orders, events: eventsByOrder, statusCounts, permissions: { canApprove: canApprove(auth.user), canFulfil: canFulfil(auth.user), canCancel: canCancelStaff(auth.user) } }
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var adminOrderDetail = async (ctx) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    if (!canSeeMerch(auth.user)) {
+      return fail(403, { success: false, error: "ACCESS DENIED: Merchandise tab access is limited." });
+    }
+    const orderId = getParam(ctx, "id").trim();
+    const row = await loadOrderRow(orderId);
+    if (!row) return fail(404, { success: false, error: "Order not found." });
+    const eventsByOrder = await listEventMap([orderId]);
+    return ok({
+      success: true,
+      data: {
+        order: mapOrderRow(row),
+        events: eventsByOrder[orderId] || [],
+        permissions: { canApprove: canApprove(auth.user), canFulfil: canFulfil(auth.user), canCancel: canCancelStaff(auth.user) }
+      }
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var adminProofUrl = async (ctx) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    if (!canApprove(auth.user)) {
+      return fail(403, {
+        success: false,
+        error: "ACCESS DENIED: Payment screenshots are only visible to the treasurer and administrators (data minimisation)."
+      });
+    }
+    const orderId = getParam(ctx, "id").trim();
+    const row = await loadOrderRow(orderId);
+    if (!row) return fail(404, { success: false, error: "Order not found." });
+    if (!row.proof_path) return fail(404, { success: false, error: "No payment proof has been uploaded for this order yet." });
+    const url = await getPrivateFileUrl(BUCKET_PROOFS, String(row.proof_path), 300);
+    if (!url) return fail(502, { success: false, error: "Could not create a secure link to the payment proof. Try again shortly." });
+    await logAudit({
+      user: auth.user.name,
+      userEmail: auth.user.email,
+      action: "VIEW_RECEIPT",
+      receiptNumber: orderId,
+      description: `${auth.user.name} viewed the payment proof for merch order ${orderId}.`
+    });
+    return ok({ success: true, data: { url } });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var staffTransition = async (ctx, action) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    if (action === "approve" || action === "reject") {
+      if (!canApprove(user)) {
+        return fail(403, { success: false, error: "ACCESS DENIED: Payment verification requires the treasurer (or an administrator)." });
+      }
+    } else if (action === "ready" || action === "deliver") {
+      if (!canFulfil(user)) {
+        return fail(403, { success: false, error: "ACCESS DENIED: Delivery confirmation requires the procurement & logistics officer (or an administrator)." });
+      }
+    } else if (!canCancelStaff(user)) {
+      return fail(403, { success: false, error: "ACCESS DENIED: Cancelling orders requires the treasurer or an administrator." });
+    }
+    const orderId = getParam(ctx, "id").trim();
+    const row = await loadOrderRow(orderId);
+    if (!row) return fail(404, { success: false, error: "Order not found." });
+    const fromStatus = String(row.status);
+    const target = targetStatusForAction(action);
+    if (!target || !canTransition(fromStatus, target)) {
+      return fail(400, { success: false, error: `Cannot ${action} an order that is ${fromStatus}.` });
+    }
+    const reason = String(ctx.body?.reason || "").trim().slice(0, 300);
+    if (action === "reject" && reason.length < 3) {
+      return fail(400, { success: false, error: "A rejection reason is required (the member will see it)." });
+    }
+    if (action === "cancel" && reason.length < 3) {
+      return fail(400, { success: false, error: "A cancellation reason is required." });
+    }
+    const note = String(ctx.body?.note || "").trim().slice(0, 300);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const update = { status: target, updated_at: nowIso };
+    if (action === "approve") {
+      update.approved_by = user.email;
+      update.approved_at = nowIso;
+    } else if (action === "reject") {
+      update.rejection_reason = reason;
+    } else if (action === "ready") {
+      update.ready_by = user.email;
+      update.ready_at = nowIso;
+    } else if (action === "deliver") {
+      update.delivered_by = user.email;
+      update.delivered_at = nowIso;
+      update.delivery_note = note || reason || "";
+    } else if (action === "cancel") {
+      update.cancelled_by = user.email;
+      update.cancel_reason = reason;
+    }
+    const { data: updated, error: updErr } = await getDb().from("merch_orders").update(update).eq("id", orderId).select().single();
+    if (updErr) throw new Error(updErr.message);
+    await recordEvent(orderId, user.email, fromStatus, target, reason || note || action);
+    const auditActions = {
+      approve: "MERCH_PAYMENT_APPROVED",
+      reject: "MERCH_PAYMENT_REJECTED",
+      ready: "MERCH_READY",
+      deliver: "MERCH_DELIVERED",
+      cancel: "MERCH_CANCELLED"
+    };
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: auditActions[action],
+      receiptNumber: orderId,
+      description: `${user.name} marked merch order ${orderId} as ${target}${reason ? ` \u2014 ${reason}` : ""}.`
+    });
+    let receiptNumber = "";
+    if (action === "approve") {
+      try {
+        const settings = await getSettings();
+        const year = nowDateStr().slice(0, 4);
+        const prefix = String(settings.receiptPrefix || "SB").trim().toUpperCase() || "SB";
+        const memberEmail = String(row.member_email || "").trim().toLowerCase();
+        const emailOk = memberEmail && !memberEmail.endsWith("@basimbuzi.local") && !await isPlaceholderMemberEmail(memberEmail, row.member_name);
+        receiptNumber = await nextReceiptNumber(`${prefix}-${year}`);
+        const txRow = {
+          receipt_number: receiptNumber,
+          transaction_id: import_crypto6.default.randomUUID(),
+          member_id: String(row.member_id || ""),
+          type: "INFLOW",
+          date: nowDateStr(),
+          time: nowTimeStr(),
+          payer_name: String(row.member_name || "").slice(0, 120),
+          payee: null,
+          category: MERCH_RECEIPT_CATEGORY,
+          voucher_number: null,
+          approved_by: null,
+          phone: String(row.member_phone || "").slice(0, 30),
+          email: emailOk ? memberEmail : "",
+          amount: Math.max(0, Number(row.price_ugx) || 0),
+          payment_purpose: `Merchandise \u2014 ${describeOrderItem(row)} \xB7 ${orderId}`.slice(0, 120),
+          payment_method: "Mobile Money",
+          payment_reference: String(row.payment_reference || "").slice(0, 120),
+          notes: `Auto-issued on merch order ${orderId} approval by ${user.email}.`,
+          generated_by: "Merch System",
+          operator_email: user.email,
+          payment_status: "COMPLETED",
+          email_status: emailOk ? "PENDING" : "NOT_PROVIDED",
+          sync_status: null,
+          created_at: nowIso
+        };
+        const { error: txErr } = await getDb().from("transactions").insert(txRow);
+        if (txErr) throw new Error(txErr.message);
+        await logAudit({
+          user: user.name,
+          userEmail: user.email,
+          action: "INFLOW_CREATED",
+          receiptNumber,
+          description: `Receipt ${receiptNumber} auto-issued for merch order ${orderId} (UGX ${Number(row.price_ugx).toLocaleString()}).`
+        });
+        if (emailOk && isEmailEnabled()) {
+          const sent = await sendReceiptEmail(mapTxRow(txRow));
+          const status = sent.status === "ok" ? "SENT" : sent.reason === "QUOTA" ? "QUOTA_EXCEEDED" : "FAILED";
+          await getDb().from("transactions").update({ email_status: status }).eq("receipt_number", receiptNumber);
+          await logAudit({
+            user: user.name,
+            userEmail: user.email,
+            action: sent.status === "ok" ? "EMAIL_SENT" : "EMAIL_FAILED",
+            receiptNumber,
+            description: sent.status === "ok" ? `Receipt ${receiptNumber} emailed to ${memberEmail} (via ${sent.provider || "email"}${sent.fallbackUsed ? " \u2014 fallback used" : ""}).` : `Receipt ${receiptNumber} email failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
+          });
+        }
+      } catch (txErr) {
+        await logAudit({
+          user: user.name,
+          userEmail: user.email,
+          action: "MERCH_PAYMENT_APPROVED",
+          receiptNumber: orderId,
+          description: `WARNING: receipt auto-issue failed for merch order ${orderId}: ${txErr instanceof Error ? txErr.message : txErr}. Issue the receipt manually.`
+        });
+      }
+    }
+    if (action === "approve") {
+      await sendStatusEmail("approved", updated, ["PROCUREMENT"], `Order ${orderId} payment verified \u2014 prepare the kit`);
+    } else if (action === "reject") {
+      await sendStatusEmail("rejected", updated);
+    } else if (action === "ready") {
+      await sendStatusEmail("ready", updated);
+    } else if (action === "deliver") {
+      await sendStatusEmail("delivered", updated);
+    }
+    return ok({
+      success: true,
+      data: { order: mapOrderRow(updated), receiptNumber },
+      message: action === "approve" ? receiptNumber ? `Payment verified. Receipt ${receiptNumber} issued automatically.` : "Payment verified. Receipt could not be auto-issued \u2014 please issue it manually." : `Order marked as ${target}.`
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var adminApproveOrder = (ctx) => staffTransition(ctx, "approve");
+var adminRejectOrder = (ctx) => staffTransition(ctx, "reject");
+var adminReadyOrder = (ctx) => staffTransition(ctx, "ready");
+var adminDeliverOrder = (ctx) => staffTransition(ctx, "deliver");
+var adminCancelOrder = (ctx) => staffTransition(ctx, "cancel");
+var adminMerchAnalytics = async (ctx) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    if (!canSeeMerch(auth.user)) {
+      return fail(403, { success: false, error: "ACCESS DENIED: Merchandise analytics is limited to merch staff." });
+    }
+    const month = String(ctx.query.month || "").trim();
+    const { data: orders, error } = await getDb().from("merch_orders").select("member_id, item_name, size, price_ugx, status, created_at").order("created_at", { ascending: false }).limit(5e3);
+    if (error) throw new Error(error.message);
+    const { data: spend, error: spendErr } = await getDb().from("transactions").select("date, amount").eq("type", "OUTFLOW").eq("category", MERCH_EXPENSE_CATEGORY).limit(5e3);
+    if (spendErr) throw new Error(spendErr.message);
+    const analytics = computeMerchAnalytics(orders || [], spend || [], /^\d{4}-\d{2}$/.test(month) ? month : void 0);
+    return ok({ success: true, data: analytics });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var adminSupplierPayment = async (ctx) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    if (!canFulfil(user) && !canApprove(user)) {
+      return fail(403, {
+        success: false,
+        error: "ACCESS DENIED: Supplier payments are recorded by the procurement & logistics officer or the treasurer."
+      });
+    }
+    const payee = String(ctx.body?.payee || "").trim().slice(0, 120);
+    const amount = Math.max(0, Number(ctx.body?.amount) || 0);
+    const paymentMethod = String(ctx.body?.paymentMethod || "Mobile Money").trim().slice(0, 60);
+    const paymentReference = String(ctx.body?.paymentReference || "").trim().slice(0, 120);
+    const description = String(ctx.body?.description || "").trim().slice(0, 300);
+    if (payee.length < 2) return fail(400, { success: false, error: "Enter the supplier / producer name." });
+    if (amount <= 0) return fail(400, { success: false, error: "Enter a valid amount in UGX." });
+    const year = nowDateStr().slice(0, 4);
+    const voucherNumber = await nextReceiptNumber(`EXP-${year}`);
+    const now = /* @__PURE__ */ new Date();
+    const row = {
+      receipt_number: voucherNumber,
+      transaction_id: import_crypto6.default.randomUUID(),
+      member_id: null,
+      type: "OUTFLOW",
+      date: nowDateStr(now),
+      time: nowTimeStr(now),
+      payer_name: payee,
+      payee,
+      category: MERCH_EXPENSE_CATEGORY,
+      voucher_number: paymentReference ? paymentReference.slice(0, 60) : null,
+      approved_by: user.name,
+      phone: "",
+      email: "",
+      amount,
+      payment_purpose: description ? `Merchandise production \u2014 ${description}`.slice(0, 120) : "Merchandise production payment",
+      payment_method: paymentMethod,
+      payment_reference: paymentReference,
+      notes: `Recorded from the Merchandise tab by ${user.email}.`,
+      generated_by: user.name,
+      operator_email: user.email,
+      payment_status: "COMPLETED",
+      email_status: "NOT_PROVIDED",
+      sync_status: null,
+      created_at: now.toISOString()
+    };
+    const { error: insErr } = await getDb().from("transactions").insert(row);
+    if (insErr) throw new Error(insErr.message);
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: "MERCH_SUPPLIER_PAYMENT",
+      receiptNumber: voucherNumber,
+      description: `${user.name} recorded merchandise production payment ${voucherNumber} of UGX ${amount.toLocaleString()} to ${payee}.`
+    });
+    try {
+      if (isEmailEnabled()) {
+        await notifyStaffRoles(
+          ["TREASURER", "OWNER"],
+          `SC Basimbuzi merch supplier payment ${voucherNumber} \u2014 UGX ${amount.toLocaleString()}`,
+          "",
+          [
+            `A merchandise production payment was recorded.`,
+            `Voucher: ${voucherNumber}`,
+            `Paid to: ${payee}`,
+            `Amount: UGX ${amount.toLocaleString()}`,
+            `Recorded by: ${user.name}`
+          ].join("\n")
+        );
+      }
+    } catch {
+    }
+    return ok({
+      success: true,
+      data: mapTxRow(row),
+      message: `Supplier payment ${voucherNumber} recorded in the club ledger (category: ${MERCH_EXPENSE_CATEGORY}).`
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+
+// lib/backend/handlers/documents.ts
+init_db();
+init_auth();
+var DOC_CATEGORIES = /* @__PURE__ */ new Set(["MINUTES", "CONTRACT", "POLICY", "FINANCE", "OTHER"]);
+var canReadDocuments = (user) => ["OWNER", "ADMIN", "SECRETARY", "PRESIDENT", "VICE_PRESIDENT"].includes(user.role) || user.permissions.canManageDocuments === true || user.permissions.canViewExecSummary === true;
+var canWriteDocuments = (user) => ["OWNER", "ADMIN"].includes(user.role) || user.permissions.canManageDocuments === true;
+var mapDocRow = (row) => ({
+  id: String(row.id || ""),
+  title: String(row.title || ""),
+  category: String(row.category || "OTHER"),
+  meetingDate: String(row.meeting_date || ""),
+  fileName: String(row.file_name || ""),
+  fileSize: Math.max(0, Number(row.file_size) || 0),
+  notes: String(row.notes || ""),
+  uploadedBy: String(row.uploaded_by || ""),
+  uploadedAt: String(row.uploaded_at || "")
+});
+var listDocuments = async (ctx) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    if (!canReadDocuments(auth.user)) {
+      return fail(403, {
+        success: false,
+        error: "ACCESS DENIED: Club Documents is limited to the general secretary, president, vice president and administrators."
+      });
+    }
+    const { data, error } = await getDb().from("club_documents").select("*").is("deleted_at", null).order("uploaded_at", { ascending: false }).limit(1e3);
+    if (error) throw new Error(error.message);
+    const docs = (data || []).map(mapDocRow);
+    const counts = {};
+    for (const d of docs) counts[d.category] = (counts[d.category] || 0) + 1;
+    return ok({
+      success: true,
+      data: {
+        documents: docs,
+        categoryCounts: counts,
+        canManage: canWriteDocuments(auth.user)
+      }
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var uploadDocument = async (ctx) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    if (!canWriteDocuments(user)) {
+      return fail(403, {
+        success: false,
+        error: "ACCESS DENIED: Uploading club documents requires the general secretary (or an administrator)."
+      });
+    }
+    const title = String(ctx.body?.title || "").trim().slice(0, 160);
+    if (title.length < 2) return fail(400, { success: false, error: "Enter a document title." });
+    const category = DOC_CATEGORIES.has(String(ctx.body?.category || "")) ? String(ctx.body.category) : "OTHER";
+    const meetingDate = String(ctx.body?.meetingDate || "").trim().slice(0, 10);
+    if (meetingDate && !/^\d{4}-\d{2}-\d{2}$/.test(meetingDate)) {
+      return fail(400, { success: false, error: "Meeting date must be YYYY-MM-DD (or left blank)." });
+    }
+    const notes = String(ctx.body?.notes || "").trim().slice(0, 500);
+    const upload = await uploadPrivateFile(BUCKET_DOCUMENTS, "docs", ctx.body?.dataUrl);
+    if (!upload.ok) return fail(400, { success: false, error: upload.error });
+    const year = nowDateStr().slice(0, 4);
+    const docId = await nextReceiptNumber(`DOC-${year}`);
+    const fileName = String(ctx.body?.fileName || `${docId}.${upload.ext}`).trim().slice(0, 160);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const row = {
+      id: docId,
+      title,
+      category,
+      meeting_date: meetingDate,
+      file_path: upload.path,
+      file_name: fileName,
+      file_size: upload.size || 0,
+      notes,
+      uploaded_by: user.email,
+      uploaded_at: nowIso,
+      deleted_at: null
+    };
+    const { error: insErr } = await getDb().from("club_documents").insert(row);
+    if (insErr) throw new Error(insErr.message);
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: "DOC_UPLOADED",
+      receiptNumber: docId,
+      description: `${user.name} uploaded club document ${docId} (${category}): ${title}.`
+    });
+    return ok({
+      success: true,
+      data: mapDocRow(row),
+      message: `Document ${docId} uploaded.`
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var deleteDocument = async (ctx) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    if (!canWriteDocuments(user)) {
+      return fail(403, {
+        success: false,
+        error: "ACCESS DENIED: Deleting club documents requires the general secretary (or an administrator)."
+      });
+    }
+    const docId = getParam(ctx, "id").trim();
+    const { data: updated, error } = await getDb().from("club_documents").update({ deleted_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", docId).is("deleted_at", null).select().single();
+    if (error || !updated) return fail(404, { success: false, error: "Document not found (or already deleted)." });
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: "DOC_DELETED",
+      receiptNumber: docId,
+      description: `${user.name} deleted club document ${docId} (${String(updated.title || "")}).`
+    });
+    return ok({ success: true, message: `Document ${docId} removed from the list.` });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var documentFileUrl = async (ctx) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    if (!canReadDocuments(auth.user)) {
+      return fail(403, { success: false, error: "ACCESS DENIED: You cannot open club documents." });
+    }
+    const docId = getParam(ctx, "id").trim();
+    const { data: row } = await getDb().from("club_documents").select("*").eq("id", docId).is("deleted_at", null).maybeSingle();
+    if (!row) return fail(404, { success: false, error: "Document not found." });
+    const url = await getPrivateFileUrl(BUCKET_DOCUMENTS, String(row.file_path), 300);
+    if (!url) return fail(502, { success: false, error: "Could not create a secure download link. Try again shortly." });
+    await logAudit({
+      user: auth.user.name,
+      userEmail: auth.user.email,
+      action: "DOC_DOWNLOADED",
+      receiptNumber: docId,
+      description: `${auth.user.name} opened club document ${docId} (${String(row.title || "")}).`
+    });
+    return ok({ success: true, data: { url, fileName: String(row.file_name || docId) } });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+
+// lib/backend/handlers/squad.ts
+init_db();
+init_auth();
+var POSITIONS = /* @__PURE__ */ new Set(["GK", "DF", "MF", "FW"]);
+var PLAYER_STATUSES = /* @__PURE__ */ new Set(["ACTIVE", "INJURED", "SUSPENDED", "LEFT"]);
+var CONTRACT_KINDS = /* @__PURE__ */ new Set(["SIGNING", "TRIAL", "RENEWAL"]);
+var SELECTION_ROLES = /* @__PURE__ */ new Set(["STARTER", "BENCH", "RESERVE"]);
+var requireSquadAccess = async (ctx) => {
+  const auth = await requireStaff(ctx);
+  if (auth.ok === false) return auth;
+  const user = auth.user;
+  const allowed = ["OWNER", "ADMIN"].includes(user.role) || user.permissions.canManageSquad === true;
+  if (!allowed) {
+    return {
+      ok: false,
+      response: fail(403, {
+        success: false,
+        error: "ACCESS DENIED: Squad management is limited to the sports director (or administrators)."
+      })
+    };
+  }
+  return auth;
+};
+var playerNameMap = async () => {
+  const { data } = await getDb().from("players").select("id, full_name").limit(2e3);
+  const map = /* @__PURE__ */ new Map();
+  for (const row of data || []) map.set(String(row.id), String(row.full_name || ""));
+  return map;
+};
+var mapPlayerRow = (row) => ({
+  id: String(row.id || ""),
+  memberId: row.member_id ? String(row.member_id) : void 0,
+  fullName: String(row.full_name || ""),
+  position: String(row.position || ""),
+  jerseyNumber: row.jersey_number !== null && row.jersey_number !== void 0 ? Number(row.jersey_number) : void 0,
+  dob: String(row.dob || ""),
+  status: String(row.status || "ACTIVE"),
+  joinedAt: row.joined_at ? String(row.joined_at) : void 0,
+  leftAt: row.left_at ? String(row.left_at) : void 0,
+  createdAt: String(row.created_at || "")
+});
+var listPlayers = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const { data, error } = await getDb().from("players").select("*").order("full_name", { ascending: true }).limit(500);
+    if (error) throw new Error(error.message);
+    const players = (data || []).map(mapPlayerRow);
+    const { data: stats } = await getDb().from("match_stats").select("player_id, goals, assists, yellow, red, minutes").limit(2e4);
+    const careerMap = /* @__PURE__ */ new Map();
+    for (const s of stats || []) {
+      const key = String(s.player_id);
+      const bucket = careerMap.get(key) || { apps: 0, goals: 0, assists: 0, yellow: 0, red: 0, minutes: 0 };
+      bucket.apps += 1;
+      bucket.goals += Math.max(0, Number(s.goals) || 0);
+      bucket.assists += Math.max(0, Number(s.assists) || 0);
+      bucket.yellow += Math.max(0, Number(s.yellow) || 0);
+      bucket.red += Math.max(0, Number(s.red) || 0);
+      bucket.minutes += Math.max(0, Number(s.minutes) || 0);
+      careerMap.set(key, bucket);
+    }
+    const { data: injuries } = await getDb().from("injuries").select("player_id, description, expected_return_on").eq("status", "OPEN").limit(500);
+    const injuryMap = /* @__PURE__ */ new Map();
+    for (const inj of injuries || []) {
+      injuryMap.set(String(inj.player_id), {
+        description: String(inj.description || ""),
+        expectedReturnOn: String(inj.expected_return_on || "")
+      });
+    }
+    const { data: contracts } = await getDb().from("player_contracts").select("player_id, kind, signed_on, expires_on, created_at").order("created_at", { ascending: false }).limit(5e3);
+    const contractMap = /* @__PURE__ */ new Map();
+    for (const c of contracts || []) {
+      const key = String(c.player_id);
+      if (!contractMap.has(key)) {
+        contractMap.set(key, { kind: String(c.kind || ""), signedOn: String(c.signed_on || ""), expiresOn: String(c.expires_on || "") });
+      }
+    }
+    return ok({
+      success: true,
+      data: players.map((p) => ({
+        ...p,
+        career: careerMap.get(p.id) || { apps: 0, goals: 0, assists: 0, yellow: 0, red: 0, minutes: 0 },
+        openInjury: injuryMap.get(p.id) || null,
+        contract: contractMap.get(p.id) || null
+      }))
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var createPlayer = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    const fullName = String(ctx.body?.fullName || "").trim().slice(0, 120);
+    if (fullName.length < 2) return fail(400, { success: false, error: "Enter the player full name." });
+    const position = POSITIONS.has(String(ctx.body?.position || "")) ? String(ctx.body.position) : "";
+    const jerseyRaw = String(ctx.body?.jerseyNumber ?? "").trim();
+    const jerseyNumber = jerseyRaw && /^\d{1,2}$/.test(jerseyRaw) && Number(jerseyRaw) >= 1 ? Number(jerseyRaw) : null;
+    const dob = String(ctx.body?.dob || "").trim().slice(0, 10);
+    const memberId = String(ctx.body?.memberId || "").trim();
+    if (memberId) {
+      const { data: member } = await getDb().from("members").select("id").eq("id", memberId).maybeSingle();
+      if (!member) return fail(400, { success: false, error: "Linked member record not found." });
+    }
+    const year = nowDateStr().slice(0, 4);
+    const id = await nextReceiptNumber("SB-P");
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const row = {
+      id,
+      member_id: memberId || null,
+      full_name: fullName,
+      position,
+      jersey_number: jerseyNumber,
+      dob,
+      status: "ACTIVE",
+      joined_at: nowIso,
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+    const { error: insErr } = await getDb().from("players").insert(row);
+    if (insErr) throw new Error(insErr.message);
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: "SQUAD_PLAYER_ADDED",
+      receiptNumber: id,
+      description: `${user.name} added player ${fullName} (${id}${position ? `, ${position}` : ""}).`
+    });
+    return ok({ success: true, data: mapPlayerRow(row), message: `Player ${fullName} added to the squad (${id}).` });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var updatePlayer = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    const playerId = getParam(ctx, "id").trim();
+    const { data: row } = await getDb().from("players").select("*").eq("id", playerId).maybeSingle();
+    if (!row) return fail(404, { success: false, error: "Player not found." });
+    const update = { updated_at: (/* @__PURE__ */ new Date()).toISOString() };
+    if (ctx.body?.fullName !== void 0) {
+      const fullName = String(ctx.body.fullName).trim().slice(0, 120);
+      if (fullName.length < 2) return fail(400, { success: false, error: "Player name is too short." });
+      update.full_name = fullName;
+    }
+    if (ctx.body?.position !== void 0) {
+      const pos = String(ctx.body.position || "");
+      if (pos && !POSITIONS.has(pos)) return fail(400, { success: false, error: "Position must be GK, DF, MF or FW." });
+      update.position = pos;
+    }
+    if (ctx.body?.jerseyNumber !== void 0) {
+      const raw = String(ctx.body.jerseyNumber ?? "").trim();
+      update.jersey_number = raw && /^\d{1,2}$/.test(raw) && Number(raw) >= 1 ? Number(raw) : null;
+    }
+    if (ctx.body?.dob !== void 0) update.dob = String(ctx.body.dob || "").trim().slice(0, 10);
+    if (ctx.body?.status !== void 0) {
+      const status = String(ctx.body.status || "").toUpperCase();
+      if (!PLAYER_STATUSES.has(status)) return fail(400, { success: false, error: "Status must be ACTIVE, INJURED, SUSPENDED or LEFT." });
+      update.status = status;
+      update.left_at = status === "LEFT" ? (/* @__PURE__ */ new Date()).toISOString() : null;
+    }
+    const { error } = await getDb().from("players").update(update).eq("id", playerId);
+    if (error) throw new Error(error.message);
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: "SQUAD_PLAYER_UPDATED",
+      receiptNumber: playerId,
+      description: `${user.name} updated player ${String(row.full_name || playerId)} (${JSON.stringify(Object.keys(update))}).`
+    });
+    return ok({ success: true, message: "Player updated." });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var addPlayerContract = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    const playerId = getParam(ctx, "id").trim();
+    const { data: row } = await getDb().from("players").select("id, full_name").eq("id", playerId).maybeSingle();
+    if (!row) return fail(404, { success: false, error: "Player not found." });
+    const kind = CONTRACT_KINDS.has(String(ctx.body?.kind || "")) ? String(ctx.body.kind) : "SIGNING";
+    const signedOn = String(ctx.body?.signedOn || "").trim().slice(0, 10);
+    const expiresOn = String(ctx.body?.expiresOn || "").trim().slice(0, 10);
+    const notes = String(ctx.body?.notes || "").trim().slice(0, 300);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(signedOn)) return fail(400, { success: false, error: "Signing date must be YYYY-MM-DD." });
+    if (expiresOn && !/^\d{4}-\d{2}-\d{2}$/.test(expiresOn)) return fail(400, { success: false, error: "Expiry date must be YYYY-MM-DD (or blank)." });
+    const { data, error } = await getDb().from("player_contracts").insert({ player_id: playerId, kind, signed_on: signedOn, expires_on: expiresOn, notes, created_at: (/* @__PURE__ */ new Date()).toISOString() }).select().single();
+    if (error) throw new Error(error.message);
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: "SQUAD_CONTRACT_ADDED",
+      receiptNumber: playerId,
+      description: `${user.name} recorded a ${kind} contract for ${String(row.full_name || playerId)} (signed ${signedOn}${expiresOn ? `, expires ${expiresOn}` : ""}).`
+    });
+    return ok({ success: true, data, message: "Contract recorded." });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var listMatches = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const { data, error } = await getDb().from("matches").select("*").order("kickoff_at", { ascending: false }).limit(200);
+    if (error) throw new Error(error.message);
+    const matches = (data || []).map((row) => ({
+      id: String(row.id || ""),
+      gameweek: row.gameweek !== null && row.gameweek !== void 0 ? Number(row.gameweek) : void 0,
+      opponent: String(row.opponent || ""),
+      competition: String(row.competition || ""),
+      kickoffAt: row.kickoff_at ? String(row.kickoff_at) : void 0,
+      venue: String(row.venue || ""),
+      ourScore: row.our_score !== null && row.our_score !== void 0 ? Number(row.our_score) : void 0,
+      theirScore: row.their_score !== null && row.their_score !== void 0 ? Number(row.their_score) : void 0,
+      status: String(row.status || "SCHEDULED"),
+      createdAt: String(row.created_at || "")
+    }));
+    return ok({ success: true, data: matches });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var createMatch = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    const opponent = String(ctx.body?.opponent || "").trim().slice(0, 120);
+    if (opponent.length < 2) return fail(400, { success: false, error: "Enter the opponent name." });
+    const competition = String(ctx.body?.competition || "").trim().slice(0, 80);
+    const kickoffAt = String(ctx.body?.kickoffAt || "").trim();
+    const venue = String(ctx.body?.venue || "").trim().slice(0, 120);
+    const gameweekRaw = String(ctx.body?.gameweek ?? "").trim();
+    const gameweek = gameweekRaw && /^\d{1,3}$/.test(gameweekRaw) ? Number(gameweekRaw) : null;
+    const year = nowDateStr().slice(0, 4);
+    const id = await nextReceiptNumber(`MT-${year}`);
+    const row = {
+      id,
+      gameweek,
+      opponent,
+      competition,
+      kickoff_at: kickoffAt || null,
+      venue,
+      our_score: null,
+      their_score: null,
+      status: "SCHEDULED",
+      created_by: user.email,
+      created_at: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    const { error } = await getDb().from("matches").insert(row);
+    if (error) throw new Error(error.message);
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: "SQUAD_MATCH_CREATED",
+      receiptNumber: id,
+      description: `${user.name} created gameweek fixture ${id}: vs ${opponent}.`
+    });
+    return ok({
+      success: true,
+      data: row,
+      message: `Fixture ${id} created \u2014 select the squad for it in the Matches list.`
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var updateMatch = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    const matchId = getParam(ctx, "id").trim();
+    const { data: row } = await getDb().from("matches").select("*").eq("id", matchId).maybeSingle();
+    if (!row) return fail(404, { success: false, error: "Fixture not found." });
+    const update = {};
+    if (ctx.body?.ourScore !== void 0 && ctx.body.ourScore !== "") {
+      update.our_score = Math.max(0, Number(ctx.body.ourScore) || 0);
+    }
+    if (ctx.body?.theirScore !== void 0 && ctx.body.theirScore !== "") {
+      update.their_score = Math.max(0, Number(ctx.body.theirScore) || 0);
+    }
+    if (ctx.body?.status !== void 0) {
+      const status = String(ctx.body.status).toUpperCase();
+      if (!["SCHEDULED", "COMPLETED", "CANCELLED"].includes(status)) {
+        return fail(400, { success: false, error: "Status must be SCHEDULED, COMPLETED or CANCELLED." });
+      }
+      update.status = status;
+    }
+    if (ctx.body?.kickoffAt !== void 0) update.kickoff_at = String(ctx.body.kickoffAt || "") || null;
+    if (Object.keys(update).length === 0) return fail(400, { success: false, error: "Nothing to update." });
+    const { error } = await getDb().from("matches").update(update).eq("id", matchId);
+    if (error) throw new Error(error.message);
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: "SQUAD_MATCH_UPDATED",
+      receiptNumber: matchId,
+      description: `${user.name} updated fixture ${matchId}: ${JSON.stringify(update)}.`
+    });
+    return ok({ success: true, message: "Fixture updated." });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var matchDetail = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const matchId = getParam(ctx, "id").trim();
+    const { data: match } = await getDb().from("matches").select("*").eq("id", matchId).maybeSingle();
+    if (!match) return fail(404, { success: false, error: "Fixture not found." });
+    const { data: players } = await getDb().from("players").select("id, full_name, position, status, jersey_number").order("full_name", { ascending: true }).limit(500);
+    const playerById = /* @__PURE__ */ new Map();
+    for (const p of players || []) playerById.set(String(p.id), p);
+    const { data: selection } = await getDb().from("match_selections").select("*").eq("match_id", matchId);
+    const { data: stats } = await getDb().from("match_stats").select("*").eq("match_id", matchId);
+    const { data: injuries } = await getDb().from("injuries").select("player_id, description, expected_return_on").eq("status", "OPEN");
+    const injuredIds = new Set((injuries || []).map((i) => String(i.player_id)));
+    return ok({
+      success: true,
+      data: {
+        match: {
+          id: String(match.id),
+          gameweek: match.gameweek !== null && match.gameweek !== void 0 ? Number(match.gameweek) : void 0,
+          opponent: String(match.opponent || ""),
+          competition: String(match.competition || ""),
+          kickoffAt: match.kickoff_at ? String(match.kickoff_at) : void 0,
+          venue: String(match.venue || ""),
+          ourScore: match.our_score !== null && match.our_score !== void 0 ? Number(match.our_score) : void 0,
+          theirScore: match.their_score !== null && match.their_score !== void 0 ? Number(match.their_score) : void 0,
+          status: String(match.status || "SCHEDULED")
+        },
+        selection: (selection || []).map((s) => ({
+          playerId: String(s.player_id),
+          role: String(s.role || "BENCH"),
+          playerName: String(playerById.get(String(s.player_id))?.full_name || ""),
+          position: String(playerById.get(String(s.player_id))?.position || ""),
+          playerStatus: String(playerById.get(String(s.player_id))?.status || "")
+        })),
+        stats: (stats || []).map((s) => ({
+          playerId: String(s.player_id),
+          playerName: String(playerById.get(String(s.player_id))?.full_name || ""),
+          goals: Math.max(0, Number(s.goals) || 0),
+          assists: Math.max(0, Number(s.assists) || 0),
+          yellow: Math.max(0, Number(s.yellow) || 0),
+          red: Math.max(0, Number(s.red) || 0),
+          minutes: Math.max(0, Number(s.minutes) || 0),
+          note: String(s.note || "")
+        })),
+        squad: (players || []).map((p) => ({
+          id: String(p.id),
+          fullName: String(p.full_name || ""),
+          position: String(p.position || ""),
+          status: String(p.status || "ACTIVE"),
+          jerseyNumber: p.jersey_number !== null && p.jersey_number !== void 0 ? Number(p.jersey_number) : void 0,
+          injured: injuredIds.has(String(p.id))
+        }))
+      }
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var saveMatchSelection = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    const matchId = getParam(ctx, "id").trim();
+    const { data: match } = await getDb().from("matches").select("id").eq("id", matchId).maybeSingle();
+    if (!match) return fail(404, { success: false, error: "Fixture not found." });
+    const entries = Array.isArray(ctx.body?.entries) ? ctx.body.entries : [];
+    if (entries.length > 30) return fail(400, { success: false, error: "A matchday squad can have at most 30 players." });
+    const seen = /* @__PURE__ */ new Set();
+    const rows = [];
+    for (const entry of entries) {
+      const playerId = String(entry?.playerId || "").trim();
+      const role = SELECTION_ROLES.has(String(entry?.role || "")) ? String(entry.role) : "BENCH";
+      if (!playerId || seen.has(playerId)) continue;
+      seen.add(playerId);
+      rows.push({ match_id: matchId, player_id: playerId, role });
+    }
+    const { error: delErr } = await getDb().from("match_selections").delete().eq("match_id", matchId);
+    if (delErr) throw new Error(delErr.message);
+    if (rows.length > 0) {
+      const { error: insErr } = await getDb().from("match_selections").insert(rows);
+      if (insErr) throw new Error(insErr.message);
+    }
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: "SQUAD_SELECTION_SAVED",
+      receiptNumber: matchId,
+      description: `${user.name} saved the matchday squad for ${matchId} (${rows.length} players).`
+    });
+    return ok({ success: true, message: `Matchday squad saved (${rows.length} players).` });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var saveMatchStats = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    const matchId = getParam(ctx, "id").trim();
+    const { data: match } = await getDb().from("matches").select("id").eq("id", matchId).maybeSingle();
+    if (!match) return fail(404, { success: false, error: "Fixture not found." });
+    const entries = Array.isArray(ctx.body?.entries) ? ctx.body.entries : [];
+    const rows = entries.map((e) => ({
+      match_id: matchId,
+      player_id: String(e?.playerId || "").trim(),
+      goals: Math.max(0, Math.min(20, Number(e?.goals) || 0)),
+      assists: Math.max(0, Math.min(20, Number(e?.assists) || 0)),
+      yellow: Math.max(0, Math.min(2, Number(e?.yellow) || 0)),
+      red: Math.max(0, Math.min(1, Number(e?.red) || 0)),
+      minutes: Math.max(0, Math.min(130, Number(e?.minutes) || 0)),
+      note: String(e?.note || "").trim().slice(0, 200)
+    })).filter((r) => r.player_id);
+    if (rows.length > 30) return fail(400, { success: false, error: "Stats can cover at most 30 players." });
+    const { error: delErr } = await getDb().from("match_stats").delete().eq("match_id", matchId);
+    if (delErr) throw new Error(delErr.message);
+    if (rows.length > 0) {
+      const { error: insErr } = await getDb().from("match_stats").insert(rows);
+      if (insErr) throw new Error(insErr.message);
+    }
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: "SQUAD_STATS_SAVED",
+      receiptNumber: matchId,
+      description: `${user.name} saved post-match stats for ${matchId} (${rows.length} players).`
+    });
+    return ok({ success: true, message: "Post-match stats saved." });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var listInjuries = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const { data, error } = await getDb().from("injuries").select("*").order("created_at", { ascending: false }).limit(300);
+    if (error) throw new Error(error.message);
+    const names = await playerNameMap();
+    const injuries = (data || []).map((row) => ({
+      id: String(row.id || ""),
+      playerId: String(row.player_id || ""),
+      playerName: names.get(String(row.player_id)) || "",
+      description: String(row.description || ""),
+      startedOn: String(row.started_on || ""),
+      expectedReturnOn: String(row.expected_return_on || ""),
+      clearedOn: row.cleared_on ? String(row.cleared_on) : void 0,
+      status: String(row.status || "OPEN")
+    }));
+    return ok({ success: true, data: injuries });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var createInjury = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    const playerId = String(ctx.body?.playerId || "").trim();
+    const description = String(ctx.body?.description || "").trim().slice(0, 300);
+    const startedOn = String(ctx.body?.startedOn || "").trim().slice(0, 10) || nowDateStr();
+    const expectedReturnOn = String(ctx.body?.expectedReturnOn || "").trim().slice(0, 10);
+    if (!playerId) return fail(400, { success: false, error: "Select the injured player." });
+    if (description.length < 3) return fail(400, { success: false, error: "Describe the injury." });
+    const { data: player } = await getDb().from("players").select("id, full_name").eq("id", playerId).maybeSingle();
+    if (!player) return fail(404, { success: false, error: "Player not found." });
+    const { data, error } = await getDb().from("injuries").insert({
+      player_id: playerId,
+      description,
+      started_on: startedOn,
+      expected_return_on: expectedReturnOn,
+      cleared_on: null,
+      status: "OPEN",
+      created_at: (/* @__PURE__ */ new Date()).toISOString()
+    }).select().single();
+    if (error) throw new Error(error.message);
+    await getDb().from("players").update({ status: "INJURED", updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", playerId);
+    await logAudit({
+      user: user.name,
+      userEmail: user.email,
+      action: "SQUAD_INJURY_RECORDED",
+      description: `${user.name} recorded an injury for ${String(player.full_name || playerId)}: ${description}.`
+    });
+    return ok({ success: true, data, message: "Injury recorded \u2014 the player is flagged as unavailable." });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var updateInjury = async (ctx) => {
+  try {
+    const auth = await requireSquadAccess(ctx);
+    if (auth.ok === false) return auth.response;
+    const user = auth.user;
+    const injuryId = getParam(ctx, "id").trim();
+    const { data: row } = await getDb().from("injuries").select("*").eq("id", injuryId).maybeSingle();
+    if (!row) return fail(404, { success: false, error: "Injury record not found." });
+    const clearing = String(ctx.body?.status || "").toUpperCase() === "CLEARED";
+    const { error } = await getDb().from("injuries").update(
+      clearing ? { status: "CLEARED", cleared_on: nowDateStr() } : { description: String(ctx.body?.description || row.description).slice(0, 300) }
+    ).eq("id", injuryId);
+    if (error) throw new Error(error.message);
+    if (clearing) {
+      const { data: otherOpen } = await getDb().from("injuries").select("id").eq("player_id", String(row.player_id)).eq("status", "OPEN").limit(1);
+      if (!otherOpen || otherOpen.length === 0) {
+        await getDb().from("players").update({ status: "ACTIVE", updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", String(row.player_id));
+      }
+      await logAudit({
+        user: user.name,
+        userEmail: user.email,
+        action: "SQUAD_INJURY_CLEARED",
+        description: `${user.name} cleared the injury of player ${String(row.player_id)}.`
+      });
+    }
+    return ok({ success: true, message: clearing ? "Injury cleared \u2014 player available again." : "Injury record updated." });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+
+// lib/backend/handlers/exec.ts
+init_db();
+init_auth();
+var canViewExec = (user) => ["OWNER", "ADMIN", "PRESIDENT", "VICE_PRESIDENT"].includes(user.role) || user.permissions.canViewExecSummary === true;
+var execSummary = async (ctx) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    if (!canViewExec(auth.user)) {
+      return fail(403, {
+        success: false,
+        error: "ACCESS DENIED: The executive summary is limited to the president, vice president and administrators."
+      });
+    }
+    const now = /* @__PURE__ */ new Date();
+    const year = now.toISOString().slice(0, 4);
+    const month = now.toISOString().slice(0, 7);
+    const monthStart = `${month}-01`;
+    const [membersRes, txRes, ordersRes, spendRes, playersRes, injuriesRes, matchesRes, docsRes, inquiriesRes, subsRes, contractsRes] = await Promise.all([
+      getDb().from("members").select("id, dues_status, country, university, created_at").limit(2e4),
+      getDb().from("transactions").select("type, date, amount, payment_status, category, receipt_number").limit(2e4),
+      getDb().from("merch_orders").select("status, price_ugx, created_at").limit(5e3),
+      getDb().from("transactions").select("date, amount").eq("type", "OUTFLOW").eq("category", MERCH_EXPENSE_CATEGORY).limit(5e3),
+      getDb().from("players").select("id, status").limit(1e3),
+      getDb().from("injuries").select("player_id").eq("status", "OPEN").limit(500),
+      getDb().from("matches").select("id, opponent, kickoff_at, our_score, their_score, status").order("kickoff_at", { ascending: false }).limit(100),
+      getDb().from("club_documents").select("id, title, category, uploaded_at").is("deleted_at", null).order("uploaded_at", { ascending: false }).limit(5),
+      getDb().from("inquiries").select("id", { count: "exact", head: true }).eq("status", "NEW"),
+      getDb().from("member_submissions").select("id", { count: "exact", head: true }).eq("status", "PENDING"),
+      getDb().from("player_contracts").select("player_id, expires_on").limit(2e3)
+    ]);
+    const members = membersRes.data || [];
+    const txs = txRes.data || [];
+    const orders = ordersRes.data || [];
+    const spend = spendRes.data || [];
+    const players = playersRes.data || [];
+    const openInjuries = injuriesRes.data || [];
+    const matches = matchesRes.data || [];
+    const docs = docsRes.data || [];
+    const contracts = contractsRes.data || [];
+    const uniCounts = /* @__PURE__ */ new Map();
+    let diaspora = 0;
+    let newThisMonth = 0;
+    for (const m of members) {
+      const uni = String(m.university || "").trim();
+      if (uni) uniCounts.set(uni, (uniCounts.get(uni) || 0) + 1);
+      const country = String(m.country || "Uganda").trim();
+      if (country && country !== "Uganda") diaspora += 1;
+      const created = String(m.created_at || "");
+      if (created.slice(0, 7) === month) newThisMonth += 1;
+    }
+    const fullyPaid = members.filter((m) => String(m.dues_status || "") === "Paid").length;
+    const pendingTarget = members.filter((m) => String(m.dues_status || "") && String(m.dues_status) !== "Paid").length;
+    const bucket = { inflow: 0, outflow: 0 };
+    const monthBucket = { inflow: 0, outflow: 0 };
+    const expenseByCategory = /* @__PURE__ */ new Map();
+    for (const tx of txs) {
+      if (String(tx.payment_status || "COMPLETED").toUpperCase() === "CANCELLED") continue;
+      const type = String(tx.type || "INFLOW").toUpperCase();
+      const amount = Math.max(0, Number(tx.amount) || 0);
+      const date = String(tx.date || "");
+      if (date.slice(0, 4) !== year) continue;
+      if (type === "INFLOW") {
+        bucket.inflow += amount;
+        if (date.slice(0, 7) === month) monthBucket.inflow += amount;
+      } else {
+        bucket.outflow += amount;
+        if (date.slice(0, 7) === month) monthBucket.outflow += amount;
+        const cat = String(tx.category || "Other Expenses").trim() || "Other Expenses";
+        expenseByCategory.set(cat, (expenseByCategory.get(cat) || 0) + amount);
+      }
+    }
+    const topExpenseCategories = Array.from(expenseByCategory.entries()).map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount).slice(0, 5);
+    const REVENUE = ["PAYMENT_APPROVED", "READY", "DELIVERED"];
+    const statusCounts = {};
+    let unitsSold = 0;
+    let revenueUgx = 0;
+    for (const o of orders) {
+      const s = String(o.status || "PLACED");
+      statusCounts[s] = (statusCounts[s] || 0) + 1;
+      if (REVENUE.includes(s)) {
+        unitsSold += 1;
+        revenueUgx += Math.max(0, Number(o.price_ugx) || 0);
+      }
+    }
+    let supplierSpendUgx = 0;
+    for (const s of spend) supplierSpendUgx += Math.max(0, Number(s.amount) || 0);
+    const playerCount = players.length;
+    const activeCount = players.filter((p) => String(p.status || "ACTIVE") === "ACTIVE").length;
+    const injuredIds = new Set(openInjuries.map((i) => String(i.player_id)));
+    const injuredCount = players.filter((p) => injuredIds.has(String(p.id)) || String(p.status) === "INJURED").length;
+    const completed = matches.filter((m) => String(m.status) === "COMPLETED").sort((a, b) => String(b.kickoff_at || "").localeCompare(String(a.kickoff_at || "")));
+    const upcoming = matches.filter((m) => String(m.status) === "SCHEDULED").sort((a, b) => String(a.kickoff_at || "").localeCompare(String(b.kickoff_at || "")));
+    const lastMatchRow = completed[0] || null;
+    const nextMatchRow = upcoming[0] || null;
+    const namesRes = await getDb().from("players").select("id, full_name").limit(1e3);
+    const nameById = /* @__PURE__ */ new Map();
+    for (const p of namesRes.data || []) nameById.set(String(p.id), String(p.full_name || ""));
+    const in60Days = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1e3).toISOString().slice(0, 10);
+    const expiringContracts = contracts.filter((c) => c.expires_on && String(c.expires_on) <= in60Days).map((c) => ({ playerName: nameById.get(String(c.player_id)) || "Player", expiresOn: String(c.expires_on) })).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn)).slice(0, 6);
+    return ok({
+      success: true,
+      data: {
+        generatedAt: now.toISOString(),
+        membership: {
+          total: members.length,
+          newThisMonth,
+          fullyPaid,
+          pendingTarget,
+          diaspora,
+          topUniversities: Array.from(uniCounts.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 6)
+        },
+        money: {
+          ytd: { inflow: bucket.inflow, outflow: bucket.outflow, net: bucket.inflow - bucket.outflow },
+          thisMonth: { inflow: monthBucket.inflow, outflow: monthBucket.outflow, net: monthBucket.inflow - monthBucket.outflow },
+          topExpenseCategories
+        },
+        merch: {
+          statusCounts,
+          unitsSold,
+          revenueUgx,
+          supplierSpendUgx,
+          marginUgx: revenueUgx - supplierSpendUgx
+        },
+        squad: {
+          playerCount,
+          activeCount,
+          injuredCount,
+          lastMatch: lastMatchRow ? {
+            opponent: String(lastMatchRow.opponent || ""),
+            date: String(lastMatchRow.kickoff_at || "").slice(0, 10),
+            ourScore: Number(lastMatchRow.our_score ?? 0),
+            theirScore: Number(lastMatchRow.their_score ?? 0)
+          } : null,
+          nextMatch: nextMatchRow ? { opponent: String(nextMatchRow.opponent || ""), kickoffAt: String(nextMatchRow.kickoff_at || "") } : null
+        },
+        housekeeping: {
+          pendingMerchApprovals: statusCounts["PAYMENT_SUBMITTED"] || 0,
+          pendingInquiries: inquiriesRes.count || 0,
+          pendingSubmissions: subsRes.count || 0,
+          expiringContracts,
+          latestDocuments: docs.map((d) => ({
+            id: String(d.id),
+            title: String(d.title || ""),
+            category: String(d.category || ""),
+            uploadedAt: String(d.uploaded_at || "")
+          }))
+        }
+      }
     });
   } catch (err) {
     return errorResult(err);
@@ -4576,7 +6704,38 @@ var routes = [
   { segments: ["me", "send-code"], handle: meSendCode },
   { segments: ["me", "verify-code"], handle: meVerifyCode },
   { segments: ["me", "verify-receipt"], handle: meVerifyReceipt },
-  { segments: ["me", "claim", ":token"], handle: async (ctx) => ctx.method === "POST" ? meClaimSubmit(ctx) : meClaimLookup(ctx) }
+  { segments: ["me", "claim", ":token"], handle: async (ctx) => ctx.method === "POST" ? meClaimSubmit(ctx) : meClaimLookup(ctx) },
+  // --- member merch orders (Phase D) ----------------------------------------
+  { segments: ["me", "merch-orders"], handle: async (ctx) => ctx.method === "POST" ? meCreateOrder(ctx) : meListMyOrders(ctx) },
+  { segments: ["me", "merch-orders", ":id", "proof"], handle: meUploadProof },
+  { segments: ["me", "merch-orders", ":id", "cancel"], handle: meCancelOrder },
+  // --- merch admin (Phase D) -----------------------------------------------
+  { segments: ["admin", "merch", "orders"], handle: adminListOrders },
+  { segments: ["admin", "merch", "analytics"], handle: adminMerchAnalytics },
+  { segments: ["admin", "merch", "supplier-payment"], handle: adminSupplierPayment },
+  { segments: ["admin", "merch", "orders", ":id"], handle: adminOrderDetail },
+  { segments: ["admin", "merch", "orders", ":id", "proof"], handle: adminProofUrl },
+  { segments: ["admin", "merch", "orders", ":id", "approve"], handle: adminApproveOrder },
+  { segments: ["admin", "merch", "orders", ":id", "reject"], handle: adminRejectOrder },
+  { segments: ["admin", "merch", "orders", ":id", "ready"], handle: adminReadyOrder },
+  { segments: ["admin", "merch", "orders", ":id", "deliver"], handle: adminDeliverOrder },
+  { segments: ["admin", "merch", "orders", ":id", "cancel"], handle: adminCancelOrder },
+  // --- club documents (Phase D) ----------------------------------------------
+  { segments: ["admin", "documents"], handle: async (ctx) => ctx.method === "POST" ? uploadDocument(ctx) : listDocuments(ctx) },
+  { segments: ["admin", "documents", ":id", "file"], handle: documentFileUrl },
+  { segments: ["admin", "documents", ":id", "delete"], handle: deleteDocument },
+  // --- squad management (Phase D) -------------------------------------------
+  { segments: ["admin", "squad", "players"], handle: async (ctx) => ctx.method === "POST" ? createPlayer(ctx) : listPlayers(ctx) },
+  { segments: ["admin", "squad", "players", ":id"], handle: async (ctx) => ctx.method === "PATCH" ? updatePlayer(ctx) : fail(405, { success: false, error: "Use PATCH to update a player." }) },
+  { segments: ["admin", "squad", "players", ":id", "contracts"], handle: addPlayerContract },
+  { segments: ["admin", "squad", "matches"], handle: async (ctx) => ctx.method === "POST" ? createMatch(ctx) : listMatches(ctx) },
+  { segments: ["admin", "squad", "matches", ":id"], handle: async (ctx) => ctx.method === "PATCH" ? updateMatch(ctx) : matchDetail(ctx) },
+  { segments: ["admin", "squad", "matches", ":id", "selection"], handle: saveMatchSelection },
+  { segments: ["admin", "squad", "matches", ":id", "stats"], handle: saveMatchStats },
+  { segments: ["admin", "squad", "injuries"], handle: async (ctx) => ctx.method === "POST" ? createInjury(ctx) : listInjuries(ctx) },
+  { segments: ["admin", "squad", "injuries", ":id"], handle: updateInjury },
+  // --- executive summary (Phase D) ------------------------------------------
+  { segments: ["admin", "exec-summary"], handle: execSummary }
 ];
 var safeDecode = (value) => {
   try {

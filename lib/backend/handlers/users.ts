@@ -8,7 +8,18 @@ import { fail, ok, errorResult } from '../types';
 import type { HandlerCtx, HandlerResult } from '../types';
 import { findAuthUserByEmail } from './auth';
 
-const ALLOWED_ROLES = new Set(['OWNER', 'ADMIN', 'ISSUER', 'MEDIA']);
+const ALLOWED_ROLES = new Set([
+  'OWNER',
+  'ADMIN',
+  'ISSUER',
+  'MEDIA',
+  'TREASURER',
+  'PROCUREMENT',
+  'SECRETARY',
+  'PRESIDENT',
+  'VICE_PRESIDENT',
+  'SPORTS_DIRECTOR'
+]);
 const ALLOWED_STATUSES = new Set(['ACTIVE', 'INACTIVE']);
 
 const sanitizeUser = (u: any) => {

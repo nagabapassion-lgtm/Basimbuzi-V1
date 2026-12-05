@@ -1683,6 +1683,22 @@ class ApiClient {
     }
   }
 
+  // --- Phase D: generic authorized admin calls (merch / documents / squad / exec) ---
+
+  /** GET any /api/<path> with the staff bearer token attached by apiFetch. */
+  public async adminGet<T = any>(path: string): Promise<T | null> {
+    return safeFetchJson<T>(`/api/${path.replace(/^\/+/, '')}`);
+  }
+
+  /** POST/PATCH/DELETE any /api/<path> with a JSON body. */
+  public async adminAction(path: string, method: 'POST' | 'PATCH' | 'DELETE' = 'POST', body?: any): Promise<any> {
+    return safeFetchMutation(`/api/${path.replace(/^\/+/, '')}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body !== undefined ? JSON.stringify(body) : undefined
+    });
+  }
+
 }
 
 export const api = new ApiClient();

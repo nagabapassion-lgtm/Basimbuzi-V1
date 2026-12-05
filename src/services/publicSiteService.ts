@@ -273,6 +273,7 @@ export const publicSiteService = {
     email: string;
     interest: SupporterInquiry['interest'];
     message: string;
+    consentAccepted?: boolean;
   }): Promise<{ success: boolean; error?: string }> {
     return safeFetchMutation('/api/public-inquiries', {
       method: 'POST',
@@ -368,6 +369,9 @@ export const publicSiteService = {
       gender?: MemberGender | '';
       school?: string;
       house?: string;
+      university?: string;
+      country?: string;
+      consentAccepted?: boolean;
     }
   ): Promise<{ success: boolean; message?: string; error?: string }> {
     return safeFetchMutation(`/api/me/claim/${encodeURIComponent(token)}`, {
@@ -386,6 +390,8 @@ export const publicSiteService = {
       gender?: MemberGender | '';
       school?: string;
       house?: string;
+      university?: string;
+      country?: string;
     }
   ): Promise<{ success: boolean; message?: string; data?: Member; error?: string; unauthorized?: boolean }> {
     const res = await safeFetchMutation('/api/me/profile', {
@@ -494,5 +500,74 @@ export const publicSiteService = {
         error: err instanceof Error ? err.message : 'Photo upload failed.'
       };
     }
+  },
+
+  // --- Phase D: member merch orders ----------------------------------------
+
+  async fetchMyMerchOrders(token: string): Promise<{ success: boolean; data?: { orders: any[]; events: Record<string, any[]> }; error?: string; unauthorized?: boolean }> {
+    const json = await safeFetchJson<any>('/api/me/merch-orders', {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!json) return { success: false, error: 'Merch orders are unavailable right now.' };
+    if (json && (json as any).error && String((json as any).error).toLowerCase().includes('sign in')) {
+      return { ...json, unauthorized: true };
+    }
+    return json;
+  },
+
+  async createMerchOrder(
+    token: string,
+    payload: {
+      itemId: string;
+      size: string;
+      shirtName?: string;
+      shirtNumber?: string;
+      location: string;
+      notes?: string;
+      paymentReference?: string;
+      proofDataUrl?: string;
+    }
+  ): Promise<{ success: boolean; data?: any; message?: string; error?: string; unauthorized?: boolean }> {
+    const res = await safeFetchMutation('/api/me/merch-orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload)
+    });
+    if (res && res.error && String(res.error).toLowerCase().includes('sign in')) {
+      return { ...res, unauthorized: true };
+    }
+    return res;
+  },
+
+  async uploadMerchProof(
+    token: string,
+    orderId: string,
+    proofDataUrl: string
+  ): Promise<{ success: boolean; data?: any; message?: string; error?: string; unauthorized?: boolean }> {
+    const res = await safeFetchMutation(`/api/me/merch-orders/${encodeURIComponent(orderId)}/proof`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ proofDataUrl })
+    });
+    if (res && res.error && String(res.error).toLowerCase().includes('sign in')) {
+      return { ...res, unauthorized: true };
+    }
+    return res;
+  },
+
+  async cancelMerchOrder(
+    token: string,
+    orderId: string,
+    reason?: string
+  ): Promise<{ success: boolean; data?: any; message?: string; error?: string; unauthorized?: boolean }> {
+    const res = await safeFetchMutation(`/api/me/merch-orders/${encodeURIComponent(orderId)}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ reason })
+    });
+    if (res && res.error && String(res.error).toLowerCase().includes('sign in')) {
+      return { ...res, unauthorized: true };
+    }
+    return res;
   }
 };

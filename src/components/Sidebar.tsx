@@ -18,7 +18,11 @@ import {
   Moon,
   Globe,
   ExternalLink,
-  UserCheck
+  UserCheck,
+  ShoppingBag,
+  FolderOpen,
+  Trophy,
+  Briefcase
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -44,6 +48,21 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onOpenPublicS
   const isOwner = currentUser?.role === 'OWNER';
   const isMediaOnly = currentUser?.role === 'MEDIA' && !userPermissions.canIssueReceipts;
   const canManageWebsite = isOwner || currentUser?.role === 'ADMIN' || currentUser?.role === 'MEDIA' || Boolean(userPermissions.canManageWebsite);
+  // Phase D role gates
+  const role = currentUser?.role || '';
+  const canSeeMerch =
+    ['OWNER', 'ADMIN', 'TREASURER', 'PROCUREMENT'].includes(role) ||
+    Boolean(userPermissions.canApproveMerchPayments) ||
+    Boolean(userPermissions.canFulfilMerch);
+  const canSeeDocuments =
+    ['OWNER', 'ADMIN', 'SECRETARY', 'PRESIDENT', 'VICE_PRESIDENT'].includes(role) ||
+    Boolean(userPermissions.canManageDocuments) ||
+    Boolean(userPermissions.canViewExecSummary);
+  const canSeeSquad =
+    ['OWNER', 'ADMIN', 'SPORTS_DIRECTOR'].includes(role) || Boolean(userPermissions.canManageSquad);
+  const canSeeExec =
+    ['OWNER', 'ADMIN', 'PRESIDENT', 'VICE_PRESIDENT'].includes(role) ||
+    Boolean(userPermissions.canViewExecSummary);
 
   // Lock background page scrolling when the sidebar is open on phone/desktop
   useEffect(() => {
@@ -66,12 +85,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onOpenPublicS
     onClose();
   };
 
-  const navItems: Array<{ tab: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }>; ownerOnly?: boolean; websiteOnly?: boolean; financeOnly?: boolean; settingsOnly?: boolean }> = [
+  const navItems: Array<{ tab: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }>; ownerOnly?: boolean; websiteOnly?: boolean; financeOnly?: boolean; settingsOnly?: boolean; merchOnly?: boolean; documentsOnly?: boolean; squadOnly?: boolean; execOnly?: boolean; badge?: string }> = [
     { tab: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, financeOnly: true },
     { tab: 'generate', label: 'Issue Receipt', icon: Receipt, financeOnly: true },
     { tab: 'transactions', label: 'Transaction Ledger', icon: ListOrdered, financeOnly: true },
     { tab: 'members', label: 'Members Directory', icon: UserCheck, financeOnly: true },
     { tab: 'reports', label: 'Reports & Analytics', icon: BarChart3, financeOnly: true },
+    { tab: 'merch', label: 'Merchandise Orders', icon: ShoppingBag, merchOnly: true },
+    { tab: 'documents', label: 'Club Documents', icon: FolderOpen, documentsOnly: true },
+    { tab: 'squad', label: 'Squad Management', icon: Trophy, squadOnly: true },
+    { tab: 'exec', label: 'Executive Summary', icon: Briefcase, execOnly: true },
     { tab: 'website', label: 'Club News & Website', icon: Globe, websiteOnly: true },
     { tab: 'users', label: 'Administrators', icon: Users, ownerOnly: true },
     { tab: 'audit', label: 'Audit Logs', icon: History, ownerOnly: true },
@@ -146,6 +169,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onOpenPublicS
             if (item.websiteOnly && !canManageWebsite) return null;
             if (item.financeOnly && isMediaOnly) return null;
             if (item.settingsOnly && (currentUser?.role === 'ISSUER' || (!isOwner && !userPermissions.canEditSettings))) return null;
+            if (item.merchOnly && !canSeeMerch) return null;
+            if (item.documentsOnly && !canSeeDocuments) return null;
+            if (item.squadOnly && !canSeeSquad) return null;
+            if (item.execOnly && !canSeeExec) return null;
 
             const isActive = activeTab === item.tab;
             const Icon = item.icon;

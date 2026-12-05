@@ -1,4 +1,14 @@
-export type UserRole = 'OWNER' | 'ADMIN' | 'ISSUER' | 'MEDIA';
+export type UserRole =
+  | 'OWNER'
+  | 'ADMIN'
+  | 'ISSUER'
+  | 'MEDIA'
+  | 'TREASURER'
+  | 'PROCUREMENT'
+  | 'SECRETARY'
+  | 'PRESIDENT'
+  | 'VICE_PRESIDENT'
+  | 'SPORTS_DIRECTOR';
 export type UserStatus = 'ACTIVE' | 'INACTIVE';
 export type EmailStatus = 'SENT' | 'FAILED' | 'PENDING' | 'QUOTA_EXCEEDED' | 'NOT_PROVIDED' | 'SKIPPED';
 export type PaymentStatus = 'COMPLETED' | 'PENDING' | 'REFUNDED' | 'CANCELLED';
@@ -12,6 +22,16 @@ export interface UserPermissions {
   canEditSettings: boolean;
   canManageWebsite?: boolean;
   canEditMembers?: boolean;
+  /** Merch: verify member payment screenshots (treasurer). */
+  canApproveMerchPayments?: boolean;
+  /** Merch: prepare kits, confirm delivery, record supplier payments (procurement). */
+  canFulfilMerch?: boolean;
+  /** Club Documents tab: upload/delete records (general secretary). */
+  canManageDocuments?: boolean;
+  /** Squad tab: players, contracts, gameweeks, stats, injuries (sports director). */
+  canManageSquad?: boolean;
+  /** Executive Summary tab (president / vice president). */
+  canViewExecSummary?: boolean;
 }
 
 export interface User {
@@ -42,6 +62,8 @@ export interface Member {
   gender?: MemberGender | '';
   school?: string;
   house?: string;
+  university?: string;
+  country?: string;
   role?: string;
   status?: string;
   lastPaymentDate?: string;
@@ -184,7 +206,27 @@ export interface AuditLogEntry {
     | 'LEGACY_SYNC_SUCCEEDED'
     | 'LEGACY_SYNC_FAILED'
     | 'LEGACY_SYNC_RETRIED'
-    | 'OPENING_BALANCE_CHANGED';
+    | 'OPENING_BALANCE_CHANGED'
+    | 'MERCH_ORDER_PLACED'
+    | 'MERCH_PROOF_UPLOADED'
+    | 'MERCH_PAYMENT_APPROVED'
+    | 'MERCH_PAYMENT_REJECTED'
+    | 'MERCH_READY'
+    | 'MERCH_DELIVERED'
+    | 'MERCH_CANCELLED'
+    | 'MERCH_SUPPLIER_PAYMENT'
+    | 'DOC_UPLOADED'
+    | 'DOC_DELETED'
+    | 'DOC_DOWNLOADED'
+    | 'SQUAD_PLAYER_ADDED'
+    | 'SQUAD_PLAYER_UPDATED'
+    | 'SQUAD_CONTRACT_ADDED'
+    | 'SQUAD_MATCH_CREATED'
+    | 'SQUAD_MATCH_UPDATED'
+    | 'SQUAD_SELECTION_SAVED'
+    | 'SQUAD_STATS_SAVED'
+    | 'SQUAD_INJURY_RECORDED'
+    | 'SQUAD_INJURY_CLEARED';
   receiptNumber?: string;
   transactionId?: string;
   description: string;
@@ -228,6 +270,10 @@ export type ActiveTab =
   | 'search'
   | 'reports'
   | 'website'
+  | 'merch'
+  | 'documents'
+  | 'squad'
+  | 'exec'
   | 'users'
   | 'sync'
   | 'settings'
@@ -285,6 +331,7 @@ export interface PublicSiteContent {
   trainingSchedule: string;
   membershipTargetLabel?: string;
   membershipTargetUgx?: number;
+  merchPaymentInfo?: string;
   news: ClubNewsPost[];
   fixtures: ClubFixture[];
   merch: ClubMerchItem[];
@@ -332,6 +379,8 @@ export interface MemberClaimInfo {
   gender?: MemberGender | '';
   school?: string;
   house?: string;
+  university?: string;
+  country?: string;
   preNllPaid: number;
   spotPaid: number;
   paidAfter: number;
@@ -371,6 +420,208 @@ export interface ReconciliationSummary {
   reconciledAt: string;
 }
 
+// ---------------------------------------------------------------------------
+// Phase D — Merch, Club Documents, Squad, Executive Summary
+// ---------------------------------------------------------------------------
+
+export type MerchOrderStatus =
+  | 'PLACED'
+  | 'PAYMENT_SUBMITTED'
+  | 'PAYMENT_APPROVED'
+  | 'READY'
+  | 'DELIVERED'
+  | 'REJECTED'
+  | 'CANCELLED';
+
+export interface MerchOrder {
+  id: string;
+  memberId: string;
+  memberName: string;
+  memberEmail: string;
+  memberPhone: string;
+  itemId: string;
+  itemName: string;
+  size: string;
+  shirtName: string;
+  shirtNumber: number;
+  priceUgx: number;
+  status: MerchOrderStatus;
+  paymentReference: string;
+  location: string;
+  notes: string;
+  hasProof: boolean;
+  proofUploadedAt?: string;
+  rejectionReason?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  readyBy?: string;
+  readyAt?: string;
+  deliveredBy?: string;
+  deliveredAt?: string;
+  deliveryNote?: string;
+  cancelledBy?: string;
+  cancelReason?: string;
+  receiptNumber?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MerchOrderEvent {
+  id: string;
+  orderId: string;
+  actor: string;
+  fromStatus: string;
+  toStatus: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface MerchAnalyticsInputRow {
+  member_id?: string;
+  item_name?: string;
+  size?: string;
+  price_ugx?: number;
+  status?: string;
+  created_at?: string;
+}
+
+export interface MerchSpendInputRow {
+  date?: string;
+  amount?: number;
+}
+
+export interface MerchAnalytics {
+  totalOrders: number;
+  distinctMembers: number;
+  statusCounts: Record<MerchOrderStatus, number>;
+  revenueUgx: number;
+  revenueOrders: number;
+  supplierSpendUgx: number;
+  supplierPayments: number;
+  marginUgx: number;
+  unitsByItem: Array<{ itemName: string; size: string; units: number; amountUgx: number }>;
+}
+
+export interface ClubDocument {
+  id: string;
+  title: string;
+  category: 'MINUTES' | 'CONTRACT' | 'POLICY' | 'FINANCE' | 'OTHER';
+  meetingDate: string;
+  fileName: string;
+  fileSize: number;
+  notes: string;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
+export type PlayerPosition = 'GK' | 'DF' | 'MF' | 'FW';
+export type PlayerStatus = 'ACTIVE' | 'INJURED' | 'SUSPENDED' | 'LEFT';
+
+export interface SquadPlayer {
+  id: string;
+  memberId?: string;
+  fullName: string;
+  position: PlayerPosition | '';
+  jerseyNumber?: number;
+  dob?: string;
+  status: PlayerStatus;
+  joinedAt?: string;
+  career?: { apps: number; goals: number; assists: number; yellow: number; red: number; minutes: number };
+  openInjury?: { description: string; expectedReturnOn: string } | null;
+  contract?: { kind: string; signedOn: string; expiresOn: string } | null;
+}
+
+export interface PlayerContract {
+  id: string;
+  playerId: string;
+  kind: 'SIGNING' | 'TRIAL' | 'RENEWAL';
+  signedOn: string;
+  expiresOn: string;
+  notes: string;
+  createdAt: string;
+}
+
+export interface SquadMatch {
+  id: string;
+  gameweek?: number;
+  opponent: string;
+  competition: string;
+  kickoffAt?: string;
+  venue: string;
+  ourScore?: number;
+  theirScore?: number;
+  status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
+  createdAt: string;
+}
+
+export interface MatchSelectionEntry {
+  playerId: string;
+  role: 'STARTER' | 'BENCH' | 'RESERVE';
+  playerName?: string;
+  position?: string;
+  playerStatus?: string;
+}
+
+export interface MatchStatEntry {
+  playerId: string;
+  playerName?: string;
+  goals: number;
+  assists: number;
+  yellow: number;
+  red: number;
+  minutes: number;
+  note?: string;
+}
+
+export interface SquadInjury {
+  id: string;
+  playerId: string;
+  playerName?: string;
+  description: string;
+  startedOn: string;
+  expectedReturnOn: string;
+  clearedOn?: string;
+  status: 'OPEN' | 'CLEARED';
+}
+
+export interface ExecSummary {
+  generatedAt: string;
+  membership: {
+    total: number;
+    newThisMonth: number;
+    fullyPaid: number;
+    pendingTarget: number;
+    diaspora: number;
+    topUniversities: Array<{ name: string; count: number }>;
+  };
+  money: {
+    ytd: { inflow: number; outflow: number; net: number };
+    thisMonth: { inflow: number; outflow: number; net: number };
+    topExpenseCategories: Array<{ name: string; amount: number }>;
+  };
+  merch: {
+    statusCounts: Record<string, number>;
+    unitsSold: number;
+    revenueUgx: number;
+    supplierSpendUgx: number;
+    marginUgx: number;
+  };
+  squad: {
+    playerCount: number;
+    activeCount: number;
+    injuredCount: number;
+    lastMatch: { opponent: string; date: string; ourScore: number; theirScore: number } | null;
+    nextMatch: { opponent: string; kickoffAt: string } | null;
+  };
+  housekeeping: {
+    pendingMerchApprovals: number;
+    pendingInquiries: number;
+    pendingSubmissions: number;
+    expiringContracts: Array<{ playerName: string; expiresOn: string }>;
+    latestDocuments: Array<{ id: string; title: string; category: string; uploadedAt: string }>;
+  };
+}
+
 export interface MembersDirectoryPayload {
   members: Member[];
   submissions: MemberProfileSubmission[];
@@ -389,6 +640,34 @@ export interface SupporterInquiry {
   status: 'NEW' | 'CONTACTED';
 }
 
+export const PERMISSION_FLAGS: Array<keyof UserPermissions> = [
+  'canIssueReceipts',
+  'canDeleteTransactions',
+  'canViewReports',
+  'canManageUsers',
+  'canEditSettings',
+  'canManageWebsite',
+  'canEditMembers',
+  'canApproveMerchPayments',
+  'canFulfilMerch',
+  'canManageDocuments',
+  'canManageSquad',
+  'canViewExecSummary'
+];
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  OWNER: 'Owner / Treasurer',
+  ADMIN: 'Administrator',
+  ISSUER: 'Receipt Issuer',
+  MEDIA: 'Media Officer',
+  TREASURER: 'Treasurer',
+  PROCUREMENT: 'Procurement & Logistics',
+  SECRETARY: 'General Secretary',
+  PRESIDENT: 'President',
+  VICE_PRESIDENT: 'Vice President',
+  SPORTS_DIRECTOR: 'Sports Director'
+};
+
 export const getDefaultPermissions = (role: UserRole): UserPermissions => {
   switch (role) {
     case 'OWNER':
@@ -399,7 +678,12 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canManageUsers: true,
         canEditSettings: true,
         canManageWebsite: true,
-        canEditMembers: true
+        canEditMembers: true,
+        canApproveMerchPayments: true,
+        canFulfilMerch: true,
+        canManageDocuments: true,
+        canManageSquad: true,
+        canViewExecSummary: true
       };
     case 'ADMIN':
       return {
@@ -409,7 +693,88 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canManageUsers: false,
         canEditSettings: false,
         canManageWebsite: true,
-        canEditMembers: true
+        canEditMembers: true,
+        canApproveMerchPayments: true,
+        canFulfilMerch: true,
+        canManageDocuments: true,
+        canManageSquad: true,
+        canViewExecSummary: true
+      };
+    case 'TREASURER':
+      return {
+        canIssueReceipts: true,
+        canDeleteTransactions: false,
+        canViewReports: true,
+        canManageUsers: false,
+        canEditSettings: false,
+        canManageWebsite: false,
+        canEditMembers: true,
+        canApproveMerchPayments: true,
+        canFulfilMerch: false,
+        canManageDocuments: false,
+        canManageSquad: false,
+        canViewExecSummary: false
+      };
+    case 'PROCUREMENT':
+      return {
+        canIssueReceipts: false,
+        canDeleteTransactions: false,
+        canViewReports: false,
+        canManageUsers: false,
+        canEditSettings: false,
+        canManageWebsite: false,
+        canEditMembers: false,
+        canApproveMerchPayments: false,
+        canFulfilMerch: true,
+        canManageDocuments: false,
+        canManageSquad: false,
+        canViewExecSummary: false
+      };
+    case 'SECRETARY':
+      return {
+        canIssueReceipts: true,
+        canDeleteTransactions: false,
+        canViewReports: false,
+        canManageUsers: false,
+        canEditSettings: false,
+        canManageWebsite: false,
+        canEditMembers: true,
+        canApproveMerchPayments: false,
+        canFulfilMerch: false,
+        canManageDocuments: true,
+        canManageSquad: false,
+        canViewExecSummary: false
+      };
+    case 'PRESIDENT':
+    case 'VICE_PRESIDENT':
+      return {
+        canIssueReceipts: false,
+        canDeleteTransactions: false,
+        canViewReports: false,
+        canManageUsers: false,
+        canEditSettings: false,
+        canManageWebsite: false,
+        canEditMembers: false,
+        canApproveMerchPayments: false,
+        canFulfilMerch: false,
+        canManageDocuments: false,
+        canManageSquad: false,
+        canViewExecSummary: true
+      };
+    case 'SPORTS_DIRECTOR':
+      return {
+        canIssueReceipts: false,
+        canDeleteTransactions: false,
+        canViewReports: false,
+        canManageUsers: false,
+        canEditSettings: false,
+        canManageWebsite: false,
+        canEditMembers: false,
+        canApproveMerchPayments: false,
+        canFulfilMerch: false,
+        canManageDocuments: false,
+        canManageSquad: true,
+        canViewExecSummary: false
       };
     case 'MEDIA':
       return {
@@ -419,7 +784,12 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canManageUsers: false,
         canEditSettings: false,
         canManageWebsite: true,
-        canEditMembers: false
+        canEditMembers: false,
+        canApproveMerchPayments: false,
+        canFulfilMerch: false,
+        canManageDocuments: false,
+        canManageSquad: false,
+        canViewExecSummary: false
       };
     case 'ISSUER':
     default:
@@ -430,7 +800,12 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canManageUsers: false,
         canEditSettings: false,
         canManageWebsite: false,
-        canEditMembers: false
+        canEditMembers: false,
+        canApproveMerchPayments: false,
+        canFulfilMerch: false,
+        canManageDocuments: false,
+        canManageSquad: false,
+        canViewExecSummary: false
       };
   }
 };
@@ -444,7 +819,12 @@ export const resolveUserPermissions = (user: User | null | undefined): UserPermi
       canManageUsers: false,
       canEditSettings: false,
       canManageWebsite: false,
-      canEditMembers: false
+      canEditMembers: false,
+      canApproveMerchPayments: false,
+      canFulfilMerch: false,
+      canManageDocuments: false,
+      canManageSquad: false,
+      canViewExecSummary: false
     };
   }
   if (user.role === 'OWNER') {
