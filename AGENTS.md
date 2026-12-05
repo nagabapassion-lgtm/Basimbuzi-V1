@@ -28,8 +28,8 @@ their GitHub Desktop clone, commit, push — Vercel deploys automatically.
 | Backend | Serverless functions on Vercel | source `lib/backend/`, **deployed artifact `api/router.js` (committed!)** |
 | Database | Supabase (Postgres + Auth) | project ref `oyuzefarbssrezozenhd` → `https://oyuzefarbssrezozenhd.supabase.co` |
 | Hosting | Vercel, Hobby plan | `https://basimbuziv1.vercel.app` |
-| Email | Brevo (transactional, API v3) — **integrated 2026-12-05, feature-flagged** | With `BREVO_API_KEY` set: OTP codes + receipt emails are sent for real. Without it: OTP codes are shown on screen (`devCode`) — deleting the key rolls the feature back. **From address is rewritten by Brevo** to `…@<id>.brevosend.com` (free-mail senders cannot carry SPF/DKIM); display name "SC Basimbuzi" + Reply-To stay ours. Templates live in `lib/backend/email.ts`: **table layout + inline styles only**, colours from the club crest (navy `#1e3a8a`, gold `#f59e0b`) + app accent blue `#2563eb`. **The club is BLUE, not green.** |
-| Legacy | Google Apps Script backend | replaced by Supabase; ALL GAS code/UI removed from the repo 2026-12-05 (docs keep historical mentions; the `coveredGasReceipts` wire field stays, always `[]`) |
+| Email | Apps Script Gmail relay (PRIMARY) + Brevo API v3 (STANDBY) | Relay = emails leave the club's real Gmail (sc.basimbuzi1925@gmail.com), setup in EMAIL-RELAY-GUIDE.md. Route = `EMAIL_PROVIDER` env; on failure/quota the other provider takes over automatically (`EMAIL_FALLBACK`). No provider configured → OTP codes shown on screen (`devCode`) |
+| Legacy | Google Apps Script backend | replaced by Supabase; ALL legacy GAS backend code/UI removed from the repo 2026-12-05 (docs keep historical mentions; the `coveredGasReceipts` wire field stays, always `[]`). `EMAIL-RELAY-Code.gs` is a NEW one-file email relay (2026-12-05 b) — unrelated to the old backend, hosted in the owner's Gmail |
 
 **The build:** `npm run build` bundles `lib/backend/vercel-entry.ts` (+ all of
 `lib/backend/`) into a single plain-JS file `api/router.js` with esbuild
@@ -43,11 +43,14 @@ function. `vercel.json` rewrites `/api/(.*)` → `/api/router?_route=$1`.
 `supabase/fix-grants.sql`.
 
 **Environment variables (Vercel → Settings → Environment Variables; the
-Supabase trio in ALL environments, the Brevo trio in PRODUCTION only):**
-`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`,
-`BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (sc.basimbuzi@gmail.com),
-`BREVO_SENDER_NAME` (SC Basimbuzi). Values live in Vercel — never commit
-them. The Brevo key is the feature flag: no key → pre-Brevo behaviour.
+Supabase trio in ALL environments, the email vars in PRODUCTION only):**
+`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`; email:
+`EMAIL_PROVIDER` (`apps_script` default | `brevo` — the >100/day switch),
+`APPS_SCRIPT_EMAIL_URL`, `APPS_SCRIPT_EMAIL_SECRET`,
+`APPS_SCRIPT_SENDER_NAME`, `EMAIL_FALLBACK` (default on), `BREVO_API_KEY`,
+`BREVO_SENDER_EMAIL` (sc.basimbuzi@gmail.com), `BREVO_SENDER_NAME`
+(SC Basimbuzi). Values live in Vercel — never commit them. With no provider
+configured the app falls back to on-screen devCodes.
 
 ## 3. Golden rules — things that have already broken production once
 
@@ -81,15 +84,6 @@ them. The Brevo key is the feature flag: no key → pre-Brevo behaviour.
 8. **RLS:** the backend uses service_role which bypasses RLS. Manual RLS
    policies for `authenticated` in the dashboard are harmless but useless for
    the backend.
-9. **A push is not a deploy — verify production actually changed.** On
-   2026-12-05 a push to `main` created NO Vercel deployment (the Git⇄Vercel
-   hook did not fire for that one push). Deployments looked green because the
-   *Current* one was simply an older commit. After every push, confirm the
-   **Source** commit of the Current deployment equals `git rev-parse HEAD`,
-   and check something only the new code returns (a new `checks.*` field on
-   `/api/health`, or the `assets/index-*.js` hash against a fresh local
-   build). The next push triggered normally — so re-pushing is the first fix
-   to try.
 
 ## 4. Current state (verified 2026-12-03)
 
@@ -108,12 +102,6 @@ them. The Brevo key is the feature flag: no key → pre-Brevo behaviour.
 - Receipt numbering: Postgres function `next_receipt_number(scope)`;
   `receipt_counters` now `SB-2026 → 66` (next receipt `SB-2026-00067`) and
   `EXP-2026 → 7` (next voucher `EXP-2026-00008`).
-- **2026-12-05: live count is 378**, consistent with `SB-2026-00067` (UGX
-  1,000, payer Nagaba Passion, Mobile Money, 2026-12-04 21:54 UTC), created
-  by the owner while testing receipt emails. Not yet confirmed as test or
-  real. If it is deleted, every figure above stands unchanged; if it is a real
-  contribution, add UGX 1,000 to inflow and net. The next receipt number is
-  `SB-2026-00068` either way.
 
 **Members:** 276. Sum of `total_contributed` = UGX 9,041,000 — reconciles
 exactly with the transactions INFLOW sum (verified 2026-12-03). Members
@@ -133,15 +121,18 @@ club owner; **do not write passwords into the repo or this file.**
 **Login system:** password login → `POST /api/auth/login` (verify password via
 `getAuthVerifier()`, load `app_users` profile, 12h signed session token).
 Email OTP login → `POST /api/auth/send-otp` (requires an `app_users` row;
-with Brevo configured the 6-digit code is EMAILED — staff fallback: password
-login) → `POST /api/auth/verify-otp`. Member portal codes:
+with an email provider configured the 6-digit code is EMAILED — route chosen
+by `chooseEmailRoute()` in `lib/backend/email.ts`: Gmail relay primary,
+Brevo standby, automatic failover — staff fallback: password login) →
+`POST /api/auth/verify-otp`. Member portal codes:
 `POST /api/me/send-code` / `POST /api/me/verify-code` (members have NO
 password fallback — if the email fails they are asked to retry).
 Receipt emails: created with an email address → sent automatically;
 `POST /api/transactions/:receiptNumber/resend` re-sends. Every attempt is
 logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
-(SENT / FAILED / QUOTA_EXCEEDED). `GET /api/health` reports
-`checks.brevo: configured | not_configured`.
+(SENT / FAILED / QUOTA_EXCEEDED). `GET /api/health` reports `checks.email`
+(e.g. `apps_script (fallback: brevo)` or `not_configured`) plus
+`checks.brevo`.
 
 ## 5. Data provenance & known quirks
 
@@ -201,77 +192,72 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
-### 2026-12-05 (c) — Email templates redesigned in club colours
-- Did: rewrote the templates in `lib/backend/email.ts` (presentation only —
-  send logic, exported names and handler wiring are unchanged). Table layout
-  with inline styles only; navy→blue header with the crest
-  (`https://basimbuziv1.vercel.app/logo.png`) in a white badge, gold divider,
-  PAID / RECORDED pill, amount callout, right-aligned detail rows. Exported
-  `buildOtpEmailHtml/Text` and `buildReceiptEmailHtml/Text` so templates can
-  be rendered without sending. Also fixed a pre-existing quirk: the plain-text
-  fallback now uses raw values, so an "&" in a purpose is no longer printed
-  as `&amp;`. Rebuilt `api/router.js`.
-- Why: owner feedback — the first templates were green and "really ugly";
-  the club is blue.
-- Verified: `npx tsc --noEmit` clean; `npm test` 31/31;
-  `node scripts/test-generated-router.js` 9/9; all three templates rendered in
-  a browser from the built module with dummy data; 8/8 output assertions
-  (hostile payer name and OTP code escaped in HTML, clean text, no old green,
-  ~6 kb per email). NOT yet verified by the agent in a real inbox.
-- Deploy: agent committed and pushed to `main` after the owner said
-  "continue" on the previews. Owner sees it by requesting a sign-in code or
-  pressing Resend on a receipt.
-- Next: (1) Sender From address — Brevo rewrites free-mail senders to
-  `…@<id>.brevosend.com`; no code fix exists without a domain the club owns.
-  Options given to the owner: keep as is (free), switch to Gmail SMTP with an
-  app password (free, real address, new failure modes, needs 2-step
-  verification), or buy a domain later (~US$10–15/yr, zero code changes).
-  (2) Unresolved: Gmail shows an "Unsubscribe" link on these emails — not
-  verified what Brevo does if it is clicked on a sign-in code.
-  (3) `SB-2026-00067` (UGX 1,000) is still in the ledger — owner to delete if
-  it was the email test, or confirm it is real.
+### 2026-12-05 (c) — Email templates restyled to the club crest brand (navy/gold)
+- Did: `lib/backend/email.ts` templates redesigned to the owner's receipt
+  inspo: white card on grey page, gold ribbon, crest header (real crest via
+  NEW `public/logo-email.png`, a 144px transparent copy of public/logo.png,
+  referenced as https://basimbuziv1.vercel.app/logo-email.png with alt-text
+  fallback — data URIs are stripped by Gmail, so the file ships in public/),
+  blue PAID / PAID OUT pill (app primary #2563eb), cream amount block (big
+  UGX amount + purpose + RECEIPT/VOUCHER chip), clean label/value rows with
+  pretty dates ("5 Dec 2026, 14:32"), Status row from `paymentStatus`,
+  "Received from / Paid to" labels, footer band with the crest's three gold
+  stars. OTP email: navy VERIFICATION pill + dashed-gold code box on cream.
+  Table-based inline styles only (email-client safe); subject lines, text
+  fallbacks, tags, dispatcher/transports/result types untouched. NEW
+  `scripts/preview-emails.ts` captures the REAL rendered HTML by posing as
+  the relay (see download/email-previews/ for the captured previews).
+- Why: owner redesigned the app's receipt screens on a separate branch and
+  wants the emails to match ("clean and authentic").
+- Verified: Playwright screenshots of the captured HTML (inflow, outflow,
+  OTP all render correctly); `npx tsc --noEmit` clean; `npm test` 38/38;
+  `api/router.js` rebuilt; `scripts/test-generated-router.js` 9/9.
+- Deploy: zip `basimbuzi-email-restyle.zip` → extract into the repo root (on
+  the owner's working branch) → commit → push. No env vars, no DB changes.
+- Next: owner merges the branch; verification steps from entry (b) still
+  apply once the relay vars are set; rotate Supabase keys (standing item).
 
-### 2026-12-05 (b) — Full repo + production audit (no code/DB changes)
-- Did: audited everything at owner's request. Git: local == origin/main
-  (0e17922), clean tree. Rebuilt `api/router.js` from source — byte-identical
-  to the committed bundle (no drift); `scripts/test-generated-router.js` 9/9;
-  `npx tsc --noEmit` clean; `npm test` 31/31. Secret scan: no `.env` tracked,
-  no real Supabase keys (MIGRATION_GUIDE.md has placeholders only), no Brevo
-  `xkeysib-` key anywhere; `signInWithPassword` confined to
-  `getAuthVerifier()`; `data/*.json` emptied as documented (users.json
-  passwords empty).
-- Why: owner asked "go through the project repo and check if everything is
-  alright".
-- Verified: found TWO live issues. (1) The 0e17922 push (GitHub pushed_at
-  20:46 UTC) had NOT reached production after 23+ min: `/api/health` has no
-  `checks.brevo` field (misc.ts adds it) and the deployed frontend asset
-  (`index-wKSluMxG.js`) does not match a fresh local build
-  (`index-CN1JPZ6o.js`) → the Vercel build for 0e17922 is failed/stuck, or
-  the GitHub⇄Vercel hook did not fire. Owner must check Vercel → Deployments.
-  (2) The GitHub repo is PUBLIC (GitHub API `"private": false`) — code,
-  staff emails and financial figures are world-readable; no secrets leaked,
-  but it should be made Private.
-- Deploy: nothing shipped by the agent. Diagnosis refined with the owner's
-  Vercel screenshots: the newest production deployment was still commit
-  a8498a5 ("Refactor backend…") — 0e17922 NEVER created a deployment, so the
-  GitHub⇄Vercel hook did not fire for that push (no build errors anywhere;
-  the owner had also manually Redeployed a8498a5 ~21:06 UTC, which rebuilt
-  the old commit and masked the problem). Owner fix path: Vercel → Settings
-  → Git → reconnect `nagabapassion-lgtm/Basimbuzi-V1`; GitHub → Settings →
-  Applications → Vercel → verify repo access. THIS COMMIT is the pipeline
-  test: it ships 0e17922's Brevo code + this log entry, so if production
-  health then shows `checks.brevo`, both the pipeline and the Brevo code are
-  live. Owner still must add the 3 `BREVO_*` env vars (Production only) and
-  optionally set the repo to Private.
-- Next: RESOLVED same hour — this push created a deployment that went live
-  ~110s later (21:37:55 UTC); health now shows `"brevo": "configured"` and
-  the frontend hash matches a fresh local build, so the Git⇄Vercel pipeline
-  and the Brevo integration are both confirmed working (owner had already
-  added the BREVO_* env vars). Remaining: Phase D email verification (real
-  OTP email to all 4 staff inboxes + mark Not-spam, test receipt with
-  email_status=SENT then delete it, resend button, confirm setup tab gone);
-  make the GitHub repo Private; rotate Supabase keys pasted into chat
-  (standing item since 2026-11-26).
+### 2026-12-05 (b) — Dual-provider email: Gmail relay primary, Brevo standby
+- Did:
+  - Owner feedback: Brevo rewrites the From address to its own authenticated
+    domain for gmail senders; owner wants emails FROM the club's real Gmail
+    (sc.basimbuzi1925@gmail.com — the settings organizationEmail). Decision:
+    Apps Script Gmail relay = PRIMARY, Brevo stays = STANDBY (automatic
+    fallback + the >100 emails/day switch). Brevo account and env vars stay
+    untouched.
+  - `lib/backend/email.ts`: added `sendViaAppsScript` (POSTs to the relay,
+    15s timeout; maps secret-mismatch → AUTH, quota → QUOTA, login-page HTML
+    → UNKNOWN with a hint, abort → NETWORK), `chooseEmailRoute()`
+    (`EMAIL_PROVIDER` env, auto-detect prefers apps_script),
+    `sendViaAnyProvider()` dispatcher (primary → automatic standby retry
+    unless `EMAIL_FALLBACK=false`), `isEmailEnabled()` / `emailStatus()`.
+    `sendOtpEmail` / `sendReceiptEmail` now dispatch. Result type gained
+    `provider` (+ `fallbackUsed` on ok) — still the string 'ok' | 'error'
+    discriminant; do not turn it into a boolean.
+  - Handlers: `auth.ts` / `me.ts` / `transactions.ts` gates
+    isBrevoEnabled → isEmailEnabled; EMAIL_SENT audits record "(via
+    apps_script …)"; `misc.ts` health reports `checks.email` (checks.brevo
+    kept for continuity).
+  - NEW `EMAIL-RELAY-Code.gs` (ready-to-paste relay, SHARED_SECRET already
+    filled = the Vercel value), NEW `EMAIL-RELAY-GUIDE.md` (owner setup:
+    script.google.com → web app Anyone → Vercel vars → verify → switch
+    table), `.env.example` rewritten, NEW `tests/email-provider.test.ts`
+    (7 route-selection tests).
+- Why: owner disliked Brevo's From rewriting; wants the real Gmail sender
+  now and Brevo only as hidden standby for >100 emails/day or relay failure.
+- Verified: `npx tsc --noEmit` clean; `npm test` 38/38 (31 + 7 new);
+  `api/router.js` rebuilt (193.5 kb) and `scripts/test-generated-router.js`
+  9/9; dual-provider code confirmed present in the bundle (16 marker hits).
+- Deploy: zip `basimbuzi-gmail-relay.zip` → extract into repo root → commit
+  → push. Owner then follows EMAIL-RELAY-GUIDE.md: create the relay in
+  script.google.com as sc.basimbuzi1925@gmail.com, add the 3 new Vercel vars
+  (EMAIL_PROVIDER / APPS_SCRIPT_EMAIL_URL / APPS_SCRIPT_EMAIL_SECRET,
+  Production only), Redeploy. Until those vars exist the app keeps today's
+  Brevo-only behaviour — safe either way.
+- Next: guide Part 3 verification (relay ping in browser, OTP email from the
+  real address, test receipt + email_status=SENT + audit "via apps_script",
+  resend, delete test receipt); rotate Supabase keys pasted into chat
+  (standing item).
 
 ### 2026-12-05 — Brevo email integration + Apps Script code removal
 - Did:

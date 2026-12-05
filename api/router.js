@@ -65,6 +65,34 @@ var env = {
   },
   get BREVO_SENDER_NAME() {
     return clean(process.env.BREVO_SENDER_NAME) || "SC Basimbuzi";
+  },
+  // --- Email provider selection ---
+  // PRIMARY = the Apps Script Gmail relay (emails leave the club's real Gmail
+  // account, e.g. sc.basimbuzi1925@gmail.com — no third-party From rewriting).
+  // STANDBY = Brevo (kept configured; auto-used on failure or when switched).
+  // EMAIL_PROVIDER: 'apps_script' | 'brevo'. When unset the route is
+  // auto-detected: apps_script first (if configured), then brevo. See
+  // EMAIL-RELAY-GUIDE.md for the one-time setup.
+  get EMAIL_PROVIDER() {
+    return clean(process.env.EMAIL_PROVIDER).toLowerCase();
+  },
+  // Apps Script Gmail relay — configured = the /exec deployment URL is set.
+  get APPS_SCRIPT_EMAIL_URL() {
+    return clean(process.env.APPS_SCRIPT_EMAIL_URL);
+  },
+  // Shared secret between Vercel and the relay script (rejects strangers).
+  get APPS_SCRIPT_EMAIL_SECRET() {
+    return clean(process.env.APPS_SCRIPT_EMAIL_SECRET);
+  },
+  // Display name on emails sent through the relay.
+  get APPS_SCRIPT_SENDER_NAME() {
+    return clean(process.env.APPS_SCRIPT_SENDER_NAME) || "SC Basimbuzi";
+  },
+  // When the primary provider fails, automatically try the other configured
+  // provider (default: on). Set EMAIL_FALLBACK=false to disable.
+  get EMAIL_FALLBACK_ENABLED() {
+    const raw = clean(process.env.EMAIL_FALLBACK).toLowerCase();
+    return raw !== "false" && raw !== "0" && raw !== "off";
   }
 };
 var isBackendConfigured = () => Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
@@ -335,144 +363,203 @@ var verifyOtp = async (email, purpose, code) => {
 
 // lib/backend/email.ts
 var BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
-var SEND_TIMEOUT_MS = 1e4;
+var BREVO_TIMEOUT_MS = 1e4;
+var APPS_SCRIPT_TIMEOUT_MS = 15e3;
 var isBrevoEnabled = () => Boolean(env.BREVO_API_KEY);
+var isAppsScriptConfigured = () => Boolean(env.APPS_SCRIPT_EMAIL_URL);
+var isEmailEnabled = () => isAppsScriptConfigured() || isBrevoEnabled();
+var chooseEmailRoute = () => {
+  const explicit = env.EMAIL_PROVIDER;
+  const appsScript = isAppsScriptConfigured();
+  const brevo = isBrevoEnabled();
+  let primary = null;
+  if (explicit === "apps_script" && appsScript) primary = "apps_script";
+  else if (explicit === "brevo" && brevo) primary = "brevo";
+  else if (appsScript) primary = "apps_script";
+  else if (brevo) primary = "brevo";
+  if (!primary) return null;
+  const other = primary === "apps_script" ? "brevo" : "apps_script";
+  const otherConfigured = other === "apps_script" ? appsScript : brevo;
+  const fallback = env.EMAIL_FALLBACK_ENABLED && otherConfigured ? other : null;
+  return { primary, fallback };
+};
+var emailStatus = () => {
+  const route = chooseEmailRoute();
+  if (!route) return "not_configured";
+  return route.fallback ? `${route.primary} (fallback: ${route.fallback})` : route.primary;
+};
 var brevoStatus = () => isBrevoEnabled() ? "configured" : "not_configured";
 var esc = (value) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 var formatUgx = (amount) => `UGX ${Number(amount || 0).toLocaleString("en-US")}`;
-var APP_URL = "https://basimbuziv1.vercel.app";
-var LOGO_URL = `${APP_URL}/logo.png`;
-var BRAND_NAVY = "#1e3a8a";
-var BRAND_BLUE = "#2563eb";
-var BRAND_BLUE_DARK = "#1d4ed8";
-var BRAND_TINT = "#eff6ff";
-var BRAND_SOFT = "#dbeafe";
-var GOLD = "#f59e0b";
-var INK = "#0f172a";
-var MUTED = "#64748b";
-var HAIRLINE = "#e2e8f0";
-var pageWrap = (bodyHtml) => `
+var NAVY = "#1e2a5e";
+var NAVY_DEEP = "#15204a";
+var BLUE = "#2563eb";
+var GOLD = "#f0b429";
+var CREAM = "#faf7ee";
+var INK = "#1f2937";
+var PAGE_BG = "#eef1f6";
+var FOOT_BG = "#f5f7fa";
+var LINE = "#edf0f5";
+var CREST_URL = "https://basimbuziv1.vercel.app/logo-email.png";
+var MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+var prettyDate = (date, time) => {
+  const raw = String(date || "").trim();
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw);
+  const cleanTime = String(time || "").trim();
+  if (!match) return [raw, cleanTime].filter(Boolean).join(" ");
+  const year = match[1];
+  const month = MONTHS_SHORT[Number(match[2]) - 1] || match[2];
+  const day = Number(match[3]);
+  return `${day} ${month} ${year}${cleanTime ? `, ${cleanTime}` : ""}`;
+};
+var FONT = "font-family:Arial,Helvetica,sans-serif;";
+var crestHeader = (pillText, pillBg) => `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td valign="middle">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+        <td valign="middle" style="padding-right:12px;"><img src="${CREST_URL}" width="44" height="44" alt="SC Basimbuzi crest" style="display:block; width:44px; height:44px; border-radius:50%;" /></td>
+        <td valign="middle">
+          <div style="font-size:16px; font-weight:bold; letter-spacing:1px; color:${NAVY_DEEP};">SC BASIMBUZI</div>
+          <div style="font-size:9px; font-weight:bold; letter-spacing:1.8px; color:#8892a6; margin-top:3px;">OFFICIAL RECEIPTS &amp; FINANCE SYSTEM</div>
+        </td>
+      </tr></table>
+    </td>
+    <td valign="top" align="right">
+      <span style="display:inline-block; background:${pillBg}; color:#ffffff; font-size:11px; font-weight:bold; letter-spacing:1.2px; padding:7px 14px; border-radius:999px;">${esc(pillText)}</span>
+    </td>
+  </tr></table>`;
+var emailShell = (headerHtml, bodyHtml) => `
 <!DOCTYPE html>
 <html>
-  <body style="margin:0; padding:24px; background-color:#f1f5f9; font-family:Arial,Helvetica,sans-serif; color:${INK};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px; margin:0 auto; background:#ffffff; border:1px solid ${HAIRLINE}; border-radius:12px; overflow:hidden;">
-      <tr>
-        <td style="background-color:${BRAND_NAVY}; background-image:linear-gradient(135deg, ${BRAND_NAVY} 0%, ${BRAND_BLUE} 100%); padding:20px 28px;">
-          <table role="presentation" cellpadding="0" cellspacing="0">
-            <tr>
-              <td style="background:#ffffff; border-radius:10px; padding:6px;">
-                <img src="${LOGO_URL}" width="52" height="52" alt="SC Basimbuzi crest" style="display:block; border-radius:6px;" />
-              </td>
-              <td style="padding-left:14px;">
-                <div style="font-size:20px; font-weight:bold; color:#ffffff; letter-spacing:1px;">SC BASIMBUZI</div>
-                <div style="font-size:11px; color:#bfdbfe; margin-top:3px;">Official Receipt &amp; Finance System</div>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-      <tr>
-        <td style="background:${GOLD}; font-size:0; line-height:3px; height:3px;">&nbsp;</td>
-      </tr>
-      <tr>
-        <td style="padding:26px 28px;">
-          ${bodyHtml}
-        </td>
-      </tr>
-      <tr>
-        <td style="background:#f8fafc; padding:14px 28px; border-top:1px solid ${HAIRLINE}; font-size:11px; color:${MUTED}; line-height:1.6;">
-          This is an automated message from the SC Basimbuzi receipt system
-          (<a href="${APP_URL}" style="color:${BRAND_BLUE}; text-decoration:none;">basimbuziv1.vercel.app</a>).
-          If you were not expecting it, please ignore it and contact the club.
-          Replies reach the club at sc.basimbuzi@gmail.com.
-        </td>
-      </tr>
+  <body style="margin:0; padding:0; background-color:${PAGE_BG};">
+    <center>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${PAGE_BG};">
+      <tr><td align="center" style="padding:28px 10px;">
+        <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:560px; max-width:100%; background:#ffffff; border:1px solid #e3e7ef; border-radius:14px; overflow:hidden;">
+          <tr><td height="4" style="height:4px; line-height:4px; font-size:0; background-color:${GOLD};">&nbsp;</td></tr>
+          <tr><td style="padding:20px 26px 18px;">${headerHtml}</td></tr>
+          <tr><td>${bodyHtml}</td></tr>
+          <tr><td style="background-color:${FOOT_BG}; padding:14px 26px 16px; text-align:center;">
+            <div style="font-size:10px; letter-spacing:6px; color:${GOLD}; margin-bottom:6px;">\u2605 \u2605 \u2605</div>
+            <div style="font-size:10.5px; color:#8a93a6; line-height:1.65; ${FONT}">
+              This is an automated message from the SC Basimbuzi receipt system
+              (basimbuziv1.vercel.app). If you were not expecting it, please ignore it
+              and contact the club. Replies reach the club at sc.basimbuzi@gmail.com.
+            </div>
+          </td></tr>
+        </table>
+      </td></tr>
     </table>
+    </center>
   </body>
 </html>`.trim();
-var titleRow = (title, pill) => `
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:18px;">
-    <tr>
-      <td style="font-size:16px; font-weight:bold; color:${BRAND_NAVY};">${esc(title)}</td>
-      <td align="right">${pill ? `<span style="display:inline-block; font-size:11px; font-weight:bold; letter-spacing:1px; color:${pill.color}; background:${pill.bg}; border-radius:999px; padding:5px 12px;">${esc(pill.label)}</span>` : ""}</td>
-    </tr>
-  </table>`;
-var infoTable = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${rows.map(
-  ([label, value]) => `
+var amountBlock = (opts) => `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="background-color:${CREAM}; padding:18px 26px 20px;">
+      <div style="font-size:10px; font-weight:bold; letter-spacing:1.6px; color:#98a0b3;">${esc(opts.label)}</div>
+      <div style="font-size:30px; font-weight:bold; color:${NAVY_DEEP}; margin-top:6px; letter-spacing:0.3px;">${esc(opts.amount)}</div>
+      <div style="font-size:13px; color:${INK}; margin-top:5px;">${esc(opts.purpose)}</div>
+      <div style="margin-top:12px;">
+        <span style="display:inline-block; background:#ffffff; border:1px solid #d9deea; border-radius:999px; padding:5px 13px; font-size:11.5px; font-weight:bold; letter-spacing:0.8px; color:${NAVY};">${esc(opts.chip)}</span>
+      </div>
+    </td>
+  </tr></table>`;
+var detailRow = (label, value, last) => `
       <tr>
-        <td style="padding:9px 0; border-bottom:1px solid #f1f5f9; font-size:10px; font-weight:bold; letter-spacing:1px; text-transform:uppercase; color:${MUTED}; width:42%;">${esc(label)}</td>
-        <td style="padding:9px 0; border-bottom:1px solid #f1f5f9; font-size:13px; font-weight:bold; color:${INK}; text-align:right;">${esc(value)}</td>
-      </tr>`
-).join("")}</table>`;
-var amountBox = (label, amount) => `
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND_TINT}; border-radius:10px; margin-bottom:20px;">
-    <tr>
-      <td style="padding:14px 18px;">
-        <div style="font-size:10px; font-weight:bold; letter-spacing:1px; text-transform:uppercase; color:${MUTED}; margin-bottom:4px;">${esc(label)}</div>
-        <div style="font-size:26px; font-weight:bold; color:${BRAND_NAVY};">${amount}</div>
-      </td>
-    </tr>
-  </table>`;
-var receiptRows = (tx) => {
-  const raw = (value) => String(value ?? "");
-  const isOutflow = String(tx.type || "INFLOW").toUpperCase() === "OUTFLOW";
-  const rows = [
-    [isOutflow ? "Voucher number" : "Receipt number", raw(tx.receiptNumber)],
-    [isOutflow ? "Payee" : "Payer", raw(tx.payerName)],
-    ["Date", raw(`${tx.date} ${tx.time || ""}`.trim())],
-    ["Category / Purpose", raw(tx.paymentPurpose || tx.category || "\u2014")],
-    ["Payment method", raw(tx.paymentMethod || "\u2014")]
-  ];
-  if (tx.paymentReference) rows.push(["Reference", raw(tx.paymentReference)]);
-  if (tx.approvedBy) rows.push(["Approved by", raw(tx.approvedBy)]);
-  rows.push(["Issued by", raw(tx.generatedBy || "SC Basimbuzi")]);
-  return rows;
+        <td style="padding:11px 0; font-size:11.5px; letter-spacing:0.4px; color:#98a0b3; width:42%; border-bottom:${last ? "0" : `1px solid ${LINE}`}; ${FONT}">${esc(label)}</td>
+        <td align="right" valign="top" style="padding:11px 0; font-size:13px; font-weight:bold; color:${INK}; border-bottom:${last ? "0" : `1px solid ${LINE}`}; ${FONT}">${value}</td>
+      </tr>`;
+var sendViaAnyProvider = async (opts) => {
+  const route = chooseEmailRoute();
+  if (!route) {
+    return {
+      status: "error",
+      reason: "NOT_CONFIGURED",
+      detail: "No email provider is configured (APPS_SCRIPT_EMAIL_URL / BREVO_API_KEY both missing)"
+    };
+  }
+  const primary = await (route.primary === "apps_script" ? sendViaAppsScript(opts) : sendBrevoEmail(opts));
+  if (primary.status === "ok") {
+    return { ...primary, provider: route.primary };
+  }
+  if (!route.fallback) {
+    return { ...primary, provider: route.primary };
+  }
+  const standby = await (route.fallback === "apps_script" ? sendViaAppsScript(opts) : sendBrevoEmail(opts));
+  if (standby.status === "ok") {
+    return { ...standby, provider: route.fallback, fallbackUsed: true };
+  }
+  return { ...primary, provider: route.primary };
 };
-var receiptNote = (isOutflow) => isOutflow ? "This is a record of an expense paid out by the club. It was saved in the club ledger at the moment of recording." : "This payment has been recorded in the club ledger. Keep this email as your proof of payment.";
-var buildOtpEmailHtml = (code, purpose) => {
-  const isMember = purpose === "MEMBER_LOGIN";
-  const title = isMember ? "Your member sign-in code" : "Your staff sign-in code";
-  return pageWrap(`
-    ${titleRow(title)}
-    <p style="font-size:14px; line-height:1.6; margin:0 0 18px; color:${INK};">
-      Use the 6-digit code below to sign in. It expires in <b>10 minutes</b> and can be used once.
-    </p>
-    <div style="font-size:36px; font-weight:bold; letter-spacing:10px; color:${BRAND_NAVY}; background:${BRAND_TINT}; border:2px solid ${BRAND_BLUE}; border-radius:12px; text-align:center; padding:20px 0; margin-bottom:14px;">${esc(code)}</div>
-    <div style="margin-bottom:18px;">
-      <span style="display:inline-block; font-size:11px; font-weight:bold; color:${BRAND_BLUE_DARK}; background:${BRAND_SOFT}; border-radius:999px; padding:4px 12px; margin-right:6px;">Expires in 10 minutes</span>
-      <span style="display:inline-block; font-size:11px; font-weight:bold; color:${BRAND_BLUE_DARK}; background:${BRAND_SOFT}; border-radius:999px; padding:4px 12px;">One-time use</span>
-    </div>
-    <p style="font-size:12px; color:${MUTED}; line-height:1.6; margin:0;">
-      Never share this code. The club will never call or message you asking for it.
-    </p>`);
-};
-var buildOtpEmailText = (code) => [
-  "SC Basimbuzi \u2014 sign-in code",
-  "",
-  `Your 6-digit code is: ${code}`,
-  "It expires in 10 minutes and can be used once.",
-  "Never share this code."
-].join("\n");
-var buildReceiptEmailHtml = (tx) => {
-  const isOutflow = String(tx.type || "INFLOW").toUpperCase() === "OUTFLOW";
-  const title = isOutflow ? "Expense voucher recorded" : "Official receipt";
-  const pill = isOutflow ? { label: "RECORDED", bg: "#fef3c7", color: "#b45309" } : { label: "PAID", bg: BRAND_SOFT, color: BRAND_BLUE_DARK };
-  return pageWrap(`
-    ${titleRow(title, pill)}
-    ${amountBox(isOutflow ? "Amount paid out" : "Amount received", formatUgx(tx.amount))}
-    ${infoTable(receiptRows(tx))}
-    <p style="font-size:12px; color:${MUTED}; line-height:1.6; margin:18px 0 0;">${receiptNote(isOutflow)}</p>
-    <p style="font-size:12px; color:${MUTED}; line-height:1.6; margin:10px 0 0;">${isOutflow ? "Questions about this voucher? Simply reply to this email \u2014 it reaches the club treasurer." : `Thank you for supporting <b style="color:${BRAND_NAVY};">SC Basimbuzi</b> \u2014 your contribution keeps the team running.`}</p>`);
-};
-var buildReceiptEmailText = (tx) => {
-  const isOutflow = String(tx.type || "INFLOW").toUpperCase() === "OUTFLOW";
-  const title = isOutflow ? `Voucher ${tx.receiptNumber}` : `Receipt ${tx.receiptNumber}`;
-  return [
-    title,
-    ...receiptRows(tx).map(([label, value]) => `${label}: ${value}`),
-    "",
-    receiptNote(isOutflow)
-  ].join("\n");
+var sendViaAppsScript = async (opts) => {
+  const url = env.APPS_SCRIPT_EMAIL_URL;
+  if (!url) {
+    return { status: "error", reason: "NOT_CONFIGURED", detail: "APPS_SCRIPT_EMAIL_URL is not set" };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), APPS_SCRIPT_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      redirect: "follow",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        secret: env.APPS_SCRIPT_EMAIL_SECRET,
+        to: opts.to,
+        toName: opts.toName || "",
+        subject: opts.subject,
+        html: opts.html,
+        text: opts.text,
+        fromName: env.APPS_SCRIPT_SENDER_NAME
+      }),
+      signal: controller.signal
+    });
+    const raw = (await res.text().catch(() => "")).slice(0, 500);
+    if (!res.ok) {
+      return {
+        status: "error",
+        reason: "UNKNOWN",
+        detail: `Gmail relay responded HTTP ${res.status} ${raw}`.trim()
+      };
+    }
+    let data = null;
+    try {
+      data = raw ? JSON.parse(raw) : null;
+    } catch {
+      data = null;
+    }
+    if (!data) {
+      return {
+        status: "error",
+        reason: "UNKNOWN",
+        detail: `Gmail relay returned a non-JSON response \u2014 check that the deployment access is "Anyone" (${raw.slice(0, 160) || "empty response"})`
+      };
+    }
+    if (data.ok !== true) {
+      const msg = String(data.error || "the relay rejected the request");
+      if (/unauthorized|secret/i.test(msg)) {
+        return {
+          status: "error",
+          reason: "AUTH",
+          detail: `Gmail relay rejected the shared secret \u2014 APPS_SCRIPT_EMAIL_SECRET must match the script's SHARED_SECRET (${msg})`
+        };
+      }
+      if (/quota|too many|limit/i.test(msg)) {
+        return { status: "error", reason: "QUOTA", detail: msg };
+      }
+      return { status: "error", reason: "UNKNOWN", detail: msg };
+    }
+    return { status: "ok", messageId: String(data.messageId || "") };
+  } catch (err) {
+    const aborted = err instanceof Error && (err.name === "AbortError" || /abort/i.test(err.message));
+    return {
+      status: "error",
+      reason: "NETWORK",
+      detail: aborted ? `the Gmail relay did not respond within ${APPS_SCRIPT_TIMEOUT_MS / 1e3}s (Apps Script cold starts can be slow \u2014 try again)` : err instanceof Error ? err.message : String(err)
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 };
 var sendBrevoEmail = async (opts) => {
   const apiKey = env.BREVO_API_KEY;
@@ -489,7 +576,7 @@ var sendBrevoEmail = async (opts) => {
   };
   if (opts.tags && opts.tags.length > 0) payload.tags = opts.tags;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), BREVO_TIMEOUT_MS);
   try {
     const res = await fetch(BREVO_API_URL, {
       method: "POST",
@@ -518,7 +605,7 @@ var sendBrevoEmail = async (opts) => {
     return {
       status: "error",
       reason: "NETWORK",
-      detail: aborted ? `Brevo API did not respond within ${SEND_TIMEOUT_MS / 1e3}s` : err instanceof Error ? err.message : String(err)
+      detail: aborted ? `Brevo API did not respond within ${BREVO_TIMEOUT_MS / 1e3}s` : err instanceof Error ? err.message : String(err)
     };
   } finally {
     clearTimeout(timer);
@@ -526,22 +613,85 @@ var sendBrevoEmail = async (opts) => {
 };
 var sendOtpEmail = async (email, code, purpose) => {
   const isMember = purpose === "MEMBER_LOGIN";
-  return sendBrevoEmail({
+  const heading = isMember ? "Your member sign-in code" : "Your staff sign-in code";
+  const bodyHtml = `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:24px 26px 26px;">
+      <div style="font-size:18px; font-weight:bold; color:${NAVY_DEEP};">${heading}</div>
+      <p style="font-size:13px; color:${INK}; line-height:1.7; margin:10px 0 18px;">
+        Use the 6-digit code below to sign in. It expires in 10 minutes and can be used once.
+      </p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td align="center" style="background-color:${CREAM}; border:1px dashed ${GOLD}; border-radius:12px; padding:20px 0 22px;">
+          <span style="font-size:32px; font-weight:bold; letter-spacing:8px; color:${NAVY_DEEP};">${esc(code)}</span>
+        </td>
+      </tr></table>
+      <p style="font-size:11.5px; color:#8a93a6; line-height:1.6; margin:16px 0 0;">
+        Never share this code. The club will never call or message you asking for it.
+      </p>
+    </td>
+  </tr></table>`;
+  return sendViaAnyProvider({
     to: email,
     subject: `Your SC Basimbuzi sign-in code: ${code}`,
-    html: buildOtpEmailHtml(code, purpose),
-    text: buildOtpEmailText(code),
+    html: emailShell(crestHeader("VERIFICATION", NAVY), bodyHtml),
+    text: [
+      "SC Basimbuzi \u2014 sign-in code",
+      "",
+      `Your 6-digit code is: ${code}`,
+      "It expires in 10 minutes and can be used once.",
+      "Never share this code."
+    ].join("\n"),
     tags: [isMember ? "member_otp" : "staff_otp"]
   });
 };
 var sendReceiptEmail = async (tx) => {
   const isOutflow = String(tx.type || "INFLOW").toUpperCase() === "OUTFLOW";
-  return sendBrevoEmail({
+  const title = isOutflow ? `Voucher ${tx.receiptNumber}` : `Receipt ${tx.receiptNumber}`;
+  const purpose = tx.paymentPurpose || tx.category || "\u2014";
+  const rows = [
+    [isOutflow ? "Paid to" : "Received from", esc(tx.payerName)],
+    ["Date", esc(prettyDate(tx.date, tx.time))],
+    ["Payment method", esc(tx.paymentMethod || "\u2014")]
+  ];
+  if (tx.paymentReference) rows.push(["Reference", esc(tx.paymentReference)]);
+  if (isOutflow && tx.approvedBy) rows.push(["Approved by", esc(tx.approvedBy)]);
+  const statusRaw = String(tx.paymentStatus || "").trim();
+  if (statusRaw) {
+    rows.push(["Status", esc(statusRaw.charAt(0).toUpperCase() + statusRaw.slice(1).toLowerCase())]);
+  }
+  rows.push(["Issued by", esc(tx.generatedBy || "SC Basimbuzi System")]);
+  const note = isOutflow ? "This is a record of an expense paid out by the club. It was saved in the club ledger at the moment of recording." : "This payment has been recorded in the club ledger. Keep this email as your proof of payment.";
+  const bodyHtml = `
+  ${amountBlock({
+    label: isOutflow ? "AMOUNT PAID OUT" : "AMOUNT PAID",
+    amount: formatUgx(tx.amount),
+    purpose,
+    chip: `${isOutflow ? "VOUCHER" : "RECEIPT"} ${tx.receiptNumber}`
+  })}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:6px 26px 2px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.map(([label, value], i) => detailRow(label, value, i === rows.length - 1)).join("")}
+      </table>
+    </td>
+  </tr></table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:14px 26px 22px;">
+      <div style="font-size:12px; color:#6b7280; line-height:1.7;">${esc(note)}</div>
+    </td>
+  </tr></table>`;
+  return sendViaAnyProvider({
     to: tx.email,
     toName: tx.payerName,
     subject: isOutflow ? `SC Basimbuzi expense voucher ${tx.receiptNumber} \u2014 ${formatUgx(tx.amount)}` : `SC Basimbuzi receipt ${tx.receiptNumber} \u2014 ${formatUgx(tx.amount)}`,
-    html: buildReceiptEmailHtml(tx),
-    text: buildReceiptEmailText(tx),
+    html: emailShell(crestHeader(isOutflow ? "PAID OUT" : "PAID", BLUE), bodyHtml),
+    text: [
+      title,
+      `Purpose: ${purpose}`,
+      ...rows.map(([label, value]) => `${label}: ${value.replace(/<[^>]+>/g, "")}`),
+      "",
+      note
+    ].join("\n"),
     tags: [isOutflow ? "expense_voucher" : "receipt"]
   });
 };
@@ -1670,7 +1820,7 @@ var sendOtp = async (ctx) => {
       description: `OTP sign-in code issued for ${cleanEmail}.`
     });
     const inboxMessage = `A 6-digit verification code has been sent to ${cleanEmail}. Check your Inbox \u2014 if you do not see it within 1 minute, check your Spam or Promotions folder and mark it "Not spam".`;
-    if (isBrevoEnabled()) {
+    if (isEmailEnabled()) {
       const sent = await sendOtpEmail(cleanEmail, issued.code, "STAFF_LOGIN");
       if (sent.status === "error") {
         await logAudit({
@@ -1688,7 +1838,7 @@ var sendOtp = async (ctx) => {
         user: String(userRow.name || cleanEmail.split("@")[0]),
         userEmail: cleanEmail,
         action: "EMAIL_SENT",
-        description: `Staff OTP email sent to ${cleanEmail} (id ${sent.messageId || "n/a"}).`
+        description: `Staff OTP email sent to ${cleanEmail} (via ${sent.provider || "email"}, id ${sent.messageId || "n/a"}${sent.fallbackUsed ? " \u2014 fallback used" : ""}).`
       });
       return ok({ success: true, data: { email: cleanEmail }, message: inboxMessage });
     }
@@ -2153,7 +2303,7 @@ var createTransaction = async (ctx) => {
       transactionId: tx.transactionId,
       description: type === "OUTFLOW" ? `${user.name} recorded expense voucher ${tx.receiptNumber} of ${tx.amount.toLocaleString()} UGX to ${tx.payerName}.` : `${user.name} generated receipt ${tx.receiptNumber} for ${tx.payerName} (${tx.amount.toLocaleString()} UGX).`
     });
-    if (tx.email && isBrevoEnabled()) {
+    if (tx.email && isEmailEnabled()) {
       const sent = await sendReceiptEmail(tx);
       if (sent.status === "error") {
         const status = sent.reason === "QUOTA" ? "QUOTA_EXCEEDED" : "FAILED";
@@ -2182,7 +2332,7 @@ var createTransaction = async (ctx) => {
           action: "EMAIL_SENT",
           receiptNumber: tx.receiptNumber,
           transactionId: tx.transactionId,
-          description: `${isOutflowLabel(type)} ${tx.receiptNumber} emailed to ${tx.email}.`
+          description: `${isOutflowLabel(type)} ${tx.receiptNumber} emailed to ${tx.email} (via ${sent.provider || "email"}${sent.fallbackUsed ? " \u2014 fallback used" : ""}).`
         });
       }
     }
@@ -2244,7 +2394,7 @@ var resendReceipt = async (ctx) => {
         error: "No email address was provided on this receipt. Share it on WhatsApp instead."
       });
     }
-    if (!isBrevoEnabled()) {
+    if (!isEmailEnabled()) {
       const { data: updated2, error: updateErr2 } = await getDb().from("transactions").update({ email_status: "PENDING" }).eq("receipt_number", receipt).select().single();
       if (updateErr2) throw new Error(updateErr2.message);
       await logAudit({
@@ -2257,7 +2407,7 @@ var resendReceipt = async (ctx) => {
       return ok({
         success: true,
         data: mapTxRow(updated2),
-        message: `Email delivery is queued \u2014 Brevo integration pending. Receipt ${receipt} is ready to share on WhatsApp.`
+        message: `Email delivery is queued \u2014 no email provider is connected (see EMAIL-RELAY-GUIDE.md). Receipt ${receipt} is ready to share on WhatsApp.`
       });
     }
     const sent = await sendReceiptEmail(tx);
@@ -2270,7 +2420,7 @@ var resendReceipt = async (ctx) => {
       action: sent.status === "ok" ? "EMAIL_SENT" : "EMAIL_FAILED",
       receiptNumber: receipt,
       transactionId: tx.transactionId,
-      description: sent.status === "ok" ? `${user.name} re-sent the ${tx.receiptNumber} email to ${tx.email}.` : `${user.name} attempted to re-send ${tx.receiptNumber} to ${tx.email} \u2014 failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
+      description: sent.status === "ok" ? `${user.name} re-sent the ${tx.receiptNumber} email to ${tx.email} (via ${sent.provider || "email"}${sent.fallbackUsed ? " \u2014 fallback used" : ""}).` : `${user.name} attempted to re-send ${tx.receiptNumber} to ${tx.email} \u2014 failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
     });
     if (sent.status === "error") {
       return fail(502, {
@@ -2303,7 +2453,7 @@ var health = async (_ctx) => {
   const url = process.env.SUPABASE_URL || "";
   const projectRef = (url.replace(/^https?:\/\//, "").split(".")[0] || "").slice(0, 30);
   const db2 = getDb();
-  const checks = { projectRef, brevo: brevoStatus() };
+  const checks = { projectRef, email: emailStatus(), brevo: brevoStatus() };
   const failures = [];
   const PROBE_TIMEOUT_MS = 3e3;
   const withTimeout = (p, ms) => new Promise((resolve, reject) => {
@@ -3874,7 +4024,7 @@ var meSendCode = async (ctx) => {
       description: `Member sign-in code issued for ${cleanEmail}.`
     });
     const inboxMessage = `A 6-digit verification code has been sent to ${cleanEmail}. Check your Inbox \u2014 if you do not see it within 1 minute, check your Spam or Promotions folder and mark it "Not spam".`;
-    if (isBrevoEnabled()) {
+    if (isEmailEnabled()) {
       const sent = await sendOtpEmail(cleanEmail, issued.code, "MEMBER_LOGIN");
       if (sent.status === "error") {
         await logAudit({
@@ -3892,7 +4042,7 @@ var meSendCode = async (ctx) => {
         user: lookup.memberName,
         userEmail: cleanEmail,
         action: "EMAIL_SENT",
-        description: `Member OTP email sent to ${cleanEmail} (id ${sent.messageId || "n/a"}).`
+        description: `Member OTP email sent to ${cleanEmail} (via ${sent.provider || "email"}, id ${sent.messageId || "n/a"}${sent.fallbackUsed ? " \u2014 fallback used" : ""}).`
       });
       return ok({ success: true, message: inboxMessage, data: { email: cleanEmail } });
     }

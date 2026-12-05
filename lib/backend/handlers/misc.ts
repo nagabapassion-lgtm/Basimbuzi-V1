@@ -1,7 +1,7 @@
 import { getDb } from '../db';
 import { isBackendConfigured } from '../env';
 import { requireStaff } from '../auth';
-import { brevoStatus } from '../email';
+import { brevoStatus, emailStatus } from '../email';
 import {
   getSettings,
   isPlaceholderMemberEmail,
@@ -41,7 +41,7 @@ export const health = async (_ctx: HandlerCtx): Promise<HandlerResult> => {
   const url = process.env.SUPABASE_URL || '';
   const projectRef = (url.replace(/^https?:\/\//, '').split('.')[0] || '').slice(0, 30);
   const db = getDb();
-  const checks: Record<string, unknown> = { projectRef, brevo: brevoStatus() };
+  const checks: Record<string, unknown> = { projectRef, email: emailStatus(), brevo: brevoStatus() };
   const failures: string[] = [];
   // Each probe is capped so a dead/slow database cannot exceed the function's
   // own 8.5s invocation safety net (supabase-js retries failed fetches, which

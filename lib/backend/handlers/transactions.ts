@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { getDb } from '../db';
 import { requireStaff } from '../auth';
-import { describeEmailFailure, isBrevoEnabled, sendReceiptEmail } from '../email';
+import { describeEmailFailure, isEmailEnabled, sendReceiptEmail } from '../email';
 import {
   getSettings,
   isPlaceholderMemberEmail,
@@ -149,7 +149,7 @@ export const createTransaction = async (ctx: HandlerCtx): Promise<HandlerResult>
     // failure here NEVER blocks or invalidates the receipt. sanitizeIncomingTx
     // already stripped staff/placeholder emails, so a non-empty tx.email is a
     // real recipient.
-    if (tx.email && isBrevoEnabled()) {
+    if (tx.email && isEmailEnabled()) {
       const sent = await sendReceiptEmail(tx);
       if (sent.status === 'error') {
         const status = sent.reason === 'QUOTA' ? 'QUOTA_EXCEEDED' : 'FAILED';
@@ -184,7 +184,7 @@ export const createTransaction = async (ctx: HandlerCtx): Promise<HandlerResult>
           action: 'EMAIL_SENT',
           receiptNumber: tx.receiptNumber,
           transactionId: tx.transactionId,
-          description: `${isOutflowLabel(type)} ${tx.receiptNumber} emailed to ${tx.email}.`
+          description: `${isOutflowLabel(type)} ${tx.receiptNumber} emailed to ${tx.email} (via ${sent.provider || 'email'}${sent.fallbackUsed ? ' — fallback used' : ''}).`
         });
       }
     }
@@ -271,9 +271,9 @@ export const resendReceipt = async (ctx: HandlerCtx): Promise<HandlerResult> => 
       });
     }
 
-    // Pre-Brevo behaviour kept for rollback safety: without an email provider
+    // Pre-email behaviour kept for rollback safety: without an email provider
     // there is nothing to send, so preserve the historical queued placeholder.
-    if (!isBrevoEnabled()) {
+    if (!isEmailEnabled()) {
       const { data: updated, error: updateErr } = await getDb()
         .from('transactions')
         .update({ email_status: 'PENDING' })
@@ -293,7 +293,7 @@ export const resendReceipt = async (ctx: HandlerCtx): Promise<HandlerResult> => 
       return ok({
         success: true,
         data: mapTxRow(updated),
-        message: `Email delivery is queued — Brevo integration pending. Receipt ${receipt} is ready to share on WhatsApp.`
+        message: `Email delivery is queued — no email provider is connected (see EMAIL-RELAY-GUIDE.md). Receipt ${receipt} is ready to share on WhatsApp.`
       });
     }
 
@@ -315,7 +315,7 @@ export const resendReceipt = async (ctx: HandlerCtx): Promise<HandlerResult> => 
       transactionId: tx.transactionId,
       description:
         sent.status === 'ok'
-          ? `${user.name} re-sent the ${tx.receiptNumber} email to ${tx.email}.`
+          ? `${user.name} re-sent the ${tx.receiptNumber} email to ${tx.email} (via ${sent.provider || 'email'}${sent.fallbackUsed ? ' — fallback used' : ''}).`
           : `${user.name} attempted to re-send ${tx.receiptNumber} to ${tx.email} — failed: ${describeEmailFailure(sent.reason)} (${sent.detail}).`
     });
 
