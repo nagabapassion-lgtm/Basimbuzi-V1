@@ -195,6 +195,8 @@ export interface AuditLogEntry {
     | 'REMOVE_ADMIN'
     | 'ACTIVATE_ADMIN'
     | 'DEACTIVATE_ADMIN'
+    | 'INVITE_SENT'
+    | 'PASSWORD_SET'
     | 'CHANGE_SETTINGS'
     | 'SYSTEM_INITIALIZE'
     | 'INFLOW_CREATED'

@@ -782,6 +782,49 @@ var sendOtpEmail = async (email, code, purpose) => {
     tags: [isMember ? "member_otp" : "staff_otp"]
   });
 };
+var sendStaffInviteEmail = async (to, opts) => {
+  const heading = opts.reset ? "Set your new SC Basimbuzi password" : "You have been added to the SC Basimbuzi system";
+  const intro = opts.reset ? "A new password link was requested for your staff account. Tap the button below and choose your own new password \u2014 the club does not see it." : `You have been added to the club system as ${opts.roleLabel}. Create your own password with the button below \u2014 the person who added you never sees it.`;
+  const bodyHtml = `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:24px 26px 26px;">
+      <div style="font-size:18px; font-weight:bold; color:${NAVY_DEEP};">${esc(heading)}</div>
+      <p style="font-size:13px; color:${INK}; line-height:1.7; margin:10px 0 18px;">${esc(intro)}</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td align="center">
+          <a href="${esc(opts.link)}" style="display:inline-block; background-color:${BLUE}; color:#ffffff; font-size:14px; font-weight:bold; letter-spacing:0.6px; padding:13px 30px; border-radius:10px; text-decoration:none;">Set my password</a>
+        </td>
+      </tr></table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;"><tr>
+        <td align="center" style="background-color:${CREAM}; border:1px dashed ${GOLD}; border-radius:12px; padding:12px 10px;">
+          <div style="font-size:10px; font-weight:bold; letter-spacing:1.4px; color:#98a0b3; margin-bottom:5px;">IF THE BUTTON DOES NOT WORK, COPY THIS LINK</div>
+          <div style="font-size:11.5px; color:${NAVY_DEEP}; word-break:break-all;">${esc(opts.link)}</div>
+        </td>
+      </tr></table>
+      <p style="font-size:11.5px; color:#8a93a6; line-height:1.6; margin:16px 0 0;">
+        This link works once and expires in ${esc(String(opts.hours))} hours. If it expires, ask the club
+        to send a fresh one. If you were not expecting this email, you can safely ignore it.
+      </p>
+    </td>
+  </tr></table>`;
+  return sendViaAnyProvider({
+    to,
+    toName: opts.name,
+    subject: opts.reset ? "Set your SC Basimbuzi password" : "Welcome to SC Basimbuzi \u2014 set your password",
+    html: emailShell(crestHeader(opts.reset ? "PASSWORD LINK" : "WELCOME", NAVY), bodyHtml),
+    text: [
+      `SC Basimbuzi \u2014 ${opts.reset ? "password reset link" : "staff invitation"}`,
+      "",
+      intro,
+      "",
+      `Open this link to set your password (single use, expires in ${opts.hours} hours):`,
+      opts.link,
+      "",
+      "If you were not expecting this email, ignore it and contact the club."
+    ].join("\n"),
+    tags: ["staff_invite"]
+  });
+};
 var sendReceiptEmail = async (tx) => {
   const isOutflow = String(tx.type || "INFLOW").toUpperCase() === "OUTFLOW";
   const title = isOutflow ? `Voucher ${tx.receiptNumber}` : `Receipt ${tx.receiptNumber}`;
@@ -846,6 +889,7 @@ var describeEmailFailure = (reason) => {
       return "the email service reported an unexpected error";
   }
 };
+var merchContactLine = () => `Keep this email \u2014 it confirms your order. If you ever need help with it, just reply to this email or contact the club and quote your order number.`;
 var merchPrintLine = (order) => {
   const print = [String(order.shirtName || "").trim(), Number(order.shirtNumber) > 0 ? String(order.shirtNumber) : ""].filter(Boolean).join(" ");
   return print ? `\u2014 print: ${print}` : "";
@@ -904,6 +948,7 @@ var sendMerchMemberEmail = async (to, kind, order) => {
   if (kind === "delivered" && order.deliveryNote) {
     rows.push(["Delivery note", esc(order.deliveryNote)]);
   }
+  const noteText = ["placed", "rejected"].includes(kind) ? `${meta.note} ${merchContactLine()}` : meta.note;
   const bodyHtml = `
   ${amountBlock({
     label: "ORDER TOTAL",
@@ -919,7 +964,7 @@ var sendMerchMemberEmail = async (to, kind, order) => {
   </tr></table>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
     <td style="padding:14px 26px 22px;">
-      <div style="font-size:12px; color:#6b7280; line-height:1.7;">${esc(meta.note)}</div>
+      <div style="font-size:12px; color:#6b7280; line-height:1.7;">${esc(noteText)}</div>
     </td>
   </tr></table>`;
   return sendViaAnyProvider({
@@ -935,7 +980,7 @@ var sendMerchMemberEmail = async (to, kind, order) => {
       `Deliver to: ${order.location || "\u2014"}`,
       order.rejectionReason ? `Reason: ${order.rejectionReason}` : "",
       "",
-      meta.note
+      noteText
     ].filter(Boolean).join("\n"),
     tags: [`merch_${kind}`]
   });
@@ -2218,10 +2263,67 @@ var check = async (ctx) => {
 };
 
 // lib/backend/handlers/users.ts
-var import_crypto3 = __toESM(require("crypto"));
+var import_crypto4 = __toESM(require("crypto"));
 init_db();
 init_auth();
 init_permissions();
+
+// lib/backend/invite-logic.ts
+var import_crypto3 = __toESM(require("crypto"));
+var INVITE_TTL_HOURS = 72;
+var MIN_INVITE_PASSWORD_LENGTH = 8;
+var MAX_INVITE_PASSWORD_LENGTH = 100;
+var generateInviteToken = () => import_crypto3.default.randomBytes(32).toString("base64url");
+var hashInviteToken = (token) => import_crypto3.default.createHash("sha256").update(String(token || "")).digest("hex");
+var inviteExpiryIso = (fromIso) => {
+  const baseMs = fromIso ? new Date(fromIso).getTime() : Date.now();
+  const safeBase = Number.isNaN(baseMs) ? Date.now() : baseMs;
+  return new Date(safeBase + INVITE_TTL_HOURS * 60 * 60 * 1e3).toISOString();
+};
+var isInviteUsable = (row, nowIso = (/* @__PURE__ */ new Date()).toISOString()) => {
+  if (!row) return false;
+  if (row.used_at) return false;
+  const expMs = new Date(String(row.expires_at || "")).getTime();
+  const nowMs = new Date(nowIso).getTime();
+  if (Number.isNaN(expMs) || Number.isNaN(nowMs)) return false;
+  return expMs > nowMs;
+};
+var validateInvitePassword = (raw) => {
+  const value = String(raw ?? "");
+  if (value.length < MIN_INVITE_PASSWORD_LENGTH) {
+    return {
+      status: "error",
+      error: `Choose a password with at least ${MIN_INVITE_PASSWORD_LENGTH} characters.`
+    };
+  }
+  if (value.length > MAX_INVITE_PASSWORD_LENGTH) {
+    return {
+      status: "error",
+      error: `Passwords are limited to ${MAX_INVITE_PASSWORD_LENGTH} characters.`
+    };
+  }
+  if (!/[A-Za-z]/.test(value) || !/\d/.test(value)) {
+    return { status: "error", error: "Use at least one letter and one number in your password." };
+  }
+  return { status: "ok", value };
+};
+var PUBLIC_SITE_BASE = "https://basimbuziv1.vercel.app";
+var inviteLinkUrl = (token) => `${PUBLIC_SITE_BASE}/set-password?token=${encodeURIComponent(token)}`;
+var ROLE_LABELS = {
+  OWNER: "Owner",
+  ADMIN: "Administrator",
+  ISSUER: "Receipt Issuer",
+  MEDIA: "Media Officer",
+  TREASURER: "Treasurer",
+  PROCUREMENT: "Procurement & Logistics",
+  SECRETARY: "General Secretary",
+  PRESIDENT: "President",
+  VICE_PRESIDENT: "Vice President",
+  SPORTS_DIRECTOR: "Sports Director"
+};
+var roleLabel = (role) => ROLE_LABELS[String(role || "").trim().toUpperCase()] || String(role || "Staff");
+
+// lib/backend/handlers/users.ts
 var ALLOWED_ROLES = /* @__PURE__ */ new Set([
   "OWNER",
   "ADMIN",
@@ -2303,6 +2405,7 @@ var upsertUsers = async (ctx) => {
       existingByEmail.set(String(row.email || "").toLowerCase(), row);
     }
     const saved = [];
+    let lastInvite = null;
     for (const raw of incoming) {
       const sanitized = sanitizeUser(raw);
       if (!sanitized) {
@@ -2316,7 +2419,7 @@ var upsertUsers = async (ctx) => {
       } else if (!authUserId) {
         const res = await upsertAuthUserWithPassword(
           sanitized.email,
-          import_crypto3.default.randomBytes(24).toString("base64url")
+          import_crypto4.default.randomBytes(24).toString("base64url")
         );
         authUserId = res.id;
       }
@@ -2345,8 +2448,32 @@ var upsertUsers = async (ctx) => {
         action: existing ? "EDIT_USER" : "ADD_ADMIN",
         description: `${operator.name} ${existing ? "updated" : "added"} staff account ${sanitized.email} (${role}/${status}).`
       });
+      if (!existing && !sanitized.password && !Array.isArray(ctx.body?.users)) {
+        lastInvite = await createInviteAndEmail({
+          email: sanitized.email,
+          name: sanitized.name,
+          role,
+          operatorName: operator.name,
+          operatorEmail: operator.email,
+          reset: false
+        });
+      }
     }
-    return ok({ success: true, data: Array.isArray(ctx.body?.users) ? saved : saved[0] });
+    const dataPayload = Array.isArray(ctx.body?.users) ? saved : saved[0];
+    if (lastInvite) {
+      return ok({
+        success: true,
+        data: dataPayload,
+        invite: {
+          emailSent: lastInvite.emailSent,
+          emailError: lastInvite.emailError,
+          inviteUrl: lastInvite.link,
+          expiresHours: INVITE_TTL_HOURS
+        },
+        message: lastInvite.emailSent ? `Staff member saved. An invitation email with a set-password link was sent to ${lastInvite.email}.` : `Staff member saved. Email sending failed (${lastInvite.emailError}) \u2014 copy the setup link below and send it to them.`
+      });
+    }
+    return ok({ success: true, data: dataPayload });
   } catch (err) {
     return errorResult(err);
   }
@@ -2485,9 +2612,132 @@ var setUserPassword = async (ctx) => {
     return errorResult(err);
   }
 };
+var createInviteAndEmail = async (opts) => {
+  const token = generateInviteToken();
+  const tokenHash = hashInviteToken(token);
+  const expiresAt = inviteExpiryIso();
+  await getDb().from("user_invites").delete().eq("email", opts.email);
+  const { error } = await getDb().from("user_invites").insert({
+    email: opts.email,
+    token_hash: tokenHash,
+    role: opts.role,
+    invited_by: opts.operatorEmail,
+    expires_at: expiresAt
+  });
+  if (error) throw new Error(error.message);
+  const link = inviteLinkUrl(token);
+  let emailSent = false;
+  let emailError = "";
+  if (isEmailEnabled()) {
+    const res = await sendStaffInviteEmail(opts.email, {
+      name: opts.name,
+      roleLabel: roleLabel(opts.role),
+      link,
+      hours: INVITE_TTL_HOURS,
+      reset: opts.reset
+    });
+    emailSent = res.status === "ok";
+    emailError = res.status === "error" ? describeEmailFailure(res.reason) : "";
+  } else {
+    emailError = "no email provider is configured";
+  }
+  await logAudit({
+    user: opts.operatorName,
+    userEmail: opts.operatorEmail,
+    action: "INVITE_SENT",
+    description: `${opts.operatorName} sent a ${opts.reset ? "password-reset" : "set-password"} link to ${opts.email} (${roleLabel(opts.role)}); email ${emailSent ? "sent" : `FAILED (${emailError})`}.`
+  });
+  return { email: opts.email, link, emailSent, emailError };
+};
+var sendUserInvite = async (ctx) => {
+  try {
+    const auth = await requireStaff(ctx);
+    if (auth.ok === false) return auth.response;
+    const operator = auth.user;
+    if (!(operator.role === "OWNER" || operator.permissions.canManageUsers)) {
+      return fail(403, {
+        success: false,
+        error: "ACCESS DENIED: Managing staff accounts requires the canManageUsers permission."
+      });
+    }
+    const email = String(ctx.body?.email || "").trim().toLowerCase();
+    if (!email || !EMAIL_REGEX.test(email)) {
+      return fail(400, { success: false, error: "A valid staff email is required." });
+    }
+    const { data: row } = await getDb().from("app_users").select("id, name, email, role, status").eq("email", email).maybeSingle();
+    if (!row) {
+      return fail(404, { success: false, error: "No staff account exists for that email. Add the staff member first." });
+    }
+    const outcome = await createInviteAndEmail({
+      email,
+      name: String(row.name || ""),
+      role: String(row.role || "ADMIN"),
+      operatorName: operator.name,
+      operatorEmail: operator.email,
+      reset: true
+    });
+    return ok({
+      success: true,
+      invite: {
+        emailSent: outcome.emailSent,
+        emailError: outcome.emailError,
+        inviteUrl: outcome.link,
+        expiresHours: INVITE_TTL_HOURS
+      },
+      message: outcome.emailSent ? `Password link emailed to ${email}. It works once and expires in ${INVITE_TTL_HOURS} hours.` : `Email sending failed (${outcome.emailError}). Copy the link below and send it to ${email} yourself.`
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var publicAcceptInvite = async (ctx) => {
+  try {
+    const token = String(ctx.body?.token || "").trim();
+    if (!token || token.length > 200) {
+      return fail(400, { success: false, error: "This password link is not valid. Ask the club to send a fresh one." });
+    }
+    const password = validateInvitePassword(ctx.body?.password);
+    if (password.status === "error") {
+      return fail(400, { success: false, error: password.error });
+    }
+    const tokenHash = hashInviteToken(token);
+    const { data: inviteRow } = await getDb().from("user_invites").select("*").eq("token_hash", tokenHash).limit(1).maybeSingle();
+    if (!isInviteUsable(inviteRow)) {
+      return fail(400, {
+        success: false,
+        error: "This password link has already been used or has expired. Ask the club to send a new one."
+      });
+    }
+    const email = String(inviteRow.email || "").trim().toLowerCase();
+    const { data: userRow } = await getDb().from("app_users").select("id, name, email, status").eq("email", email).maybeSingle();
+    if (!userRow) {
+      return fail(400, { success: false, error: "This staff account no longer exists. Contact the club owner." });
+    }
+    await upsertAuthUserWithPassword(email, password.value);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const { data: usedRows, error: usedErr } = await getDb().from("user_invites").update({ used_at: nowIso }).eq("id", inviteRow.id).is("used_at", null).select("id");
+    if (usedErr) throw new Error(usedErr.message);
+    if (!usedRows || usedRows.length === 0) {
+      return fail(409, {
+        success: false,
+        error: "This password link was just used. Sign in with the password you set."
+      });
+    }
+    await getDb().from("user_invites").delete().eq("email", email).neq("id", inviteRow.id);
+    await logAudit({
+      user: String(userRow.name || email),
+      userEmail: email,
+      action: "PASSWORD_SET",
+      description: `${email} set their own password via a single-use invite link.`
+    });
+    return ok({ success: true, message: "Password set. You can sign in now." });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
 
 // lib/backend/handlers/transactions.ts
-var import_crypto4 = __toESM(require("crypto"));
+var import_crypto5 = __toESM(require("crypto"));
 init_db();
 init_auth();
 var canIssue = (user) => user.role === "OWNER" || user.role === "ADMIN" || user.role === "ISSUER" || user.permissions.canIssueReceipts;
@@ -2564,7 +2814,7 @@ var createTransaction = async (ctx) => {
     const scope = type === "OUTFLOW" ? `EXP-${year}` : `${prefix}-${year}`;
     const insertRow = {
       receipt_number: await nextReceiptNumber(scope),
-      transaction_id: import_crypto4.default.randomUUID(),
+      transaction_id: import_crypto5.default.randomUUID(),
       ...row
     };
     let inserted;
@@ -3336,7 +3586,7 @@ var updateInquiryStatus = async (ctx) => {
 };
 
 // lib/backend/handlers/members.ts
-var import_crypto5 = __toESM(require("crypto"));
+var import_crypto6 = __toESM(require("crypto"));
 init_db();
 init_auth();
 var canEditMembers = (user) => user.role === "OWNER" || user.permissions.canEditMembers === true;
@@ -3725,7 +3975,7 @@ var upsertMember = async (ctx) => {
     }
     const { count } = await getDb().from("members").select("id", { count: "exact", head: true });
     const nextSeq = (count || members.length) + 1;
-    const newId = `SB-M-${String(nextSeq).padStart(4, "0")}-${import_crypto5.default.randomBytes(2).toString("hex").toUpperCase()}`;
+    const newId = `SB-M-${String(nextSeq).padStart(4, "0")}-${import_crypto6.default.randomBytes(2).toString("hex").toUpperCase()}`;
     const newExpectedTarget = resolveMemberExpectedTarget(incoming.expectedTargetUgx, cleanGender);
     const profile = {
       name: cleanName,
@@ -4071,7 +4321,7 @@ var claimLink = async (ctx) => {
     if (!row) {
       return fail(404, { success: false, error: "Member not found." });
     }
-    const rawToken = import_crypto5.default.randomBytes(16).toString("hex");
+    const rawToken = import_crypto6.default.randomBytes(16).toString("hex");
     const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1e3).toISOString();
     const { error: updErr } = await getDb().from("members").update({ claim_token: rawToken, claim_token_expires_at: expiresAt, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", memberId);
     if (updErr) throw new Error(updErr.message);
@@ -4863,15 +5113,18 @@ var meUpdateProfile = async (ctx) => {
 };
 
 // lib/backend/handlers/merch.ts
-var import_crypto6 = __toESM(require("crypto"));
+var import_crypto7 = __toESM(require("crypto"));
 init_db();
 init_auth();
 
 // lib/backend/notify.ts
 init_db();
 var isPlausibleEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-var notifyStaffRoles = async (roles, subject, html, text) => {
+var notifyStaffRoles = async (roles, subject, html, text, excludeEmails = []) => {
   const result = { recipients: 0, sent: 0, failed: 0, errors: [] };
+  const excluded = new Set(
+    (excludeEmails || []).map((e) => String(e || "").trim().toLowerCase()).filter(Boolean)
+  );
   try {
     const { data, error } = await getDb().from("app_users").select("email, name").in("role", roles).eq("status", "ACTIVE");
     if (error) {
@@ -4881,7 +5134,7 @@ var notifyStaffRoles = async (roles, subject, html, text) => {
     const seen = /* @__PURE__ */ new Set();
     for (const row of data || []) {
       const email = String(row?.email || "").trim().toLowerCase();
-      if (!email || !isPlausibleEmail(email) || seen.has(email)) continue;
+      if (!email || !isPlausibleEmail(email) || seen.has(email) || excluded.has(email)) continue;
       seen.add(email);
       result.recipients += 1;
       try {
@@ -5090,6 +5343,46 @@ var computeMerchAnalytics = (orders, spendRows, month) => {
     unitsByItem: Array.from(unitsByItem.values()).sort((a, b) => b.units - a.units)
   };
 };
+var GUEST_MEMBER_ID = "GUEST";
+var validateGuestName = (raw) => {
+  const value = String(raw ?? "").trim().replace(/\s+/g, " ");
+  if (value.length < 2 || value.length > 60) {
+    return { status: "error", error: "Enter your full name (2-60 characters)." };
+  }
+  if (!/^[A-Za-z .'`-]+$/.test(value)) {
+    return { status: "error", error: "Name may only contain letters, spaces, dots, apostrophes and hyphens." };
+  }
+  return { status: "ok", value };
+};
+var isPlausibleGuestEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 120;
+var validateGuestEmail = (raw) => {
+  const value = String(raw ?? "").trim().toLowerCase();
+  if (!value) {
+    return { status: "error", error: "Enter your email address \u2014 the order confirmation and every status update are emailed there." };
+  }
+  if (!isPlausibleGuestEmail(value)) {
+    return { status: "error", error: "Enter a valid email address (e.g. you@example.com)." };
+  }
+  return { status: "ok", value };
+};
+var normalizePhoneDigits = (raw) => {
+  const digits = String(raw ?? "").replace(/\D/g, "");
+  if (!digits) return "";
+  const stripped = digits.replace(/^0+/, "");
+  if (stripped.length >= 9 && digits.startsWith("0")) return `256${stripped}`;
+  return stripped || digits;
+};
+var validateGuestPhone = (raw) => {
+  const digits = normalizePhoneDigits(raw);
+  if (!digits) {
+    return { status: "error", error: "Enter your phone number (e.g. 0771 234 567) \u2014 delivery is arranged on it." };
+  }
+  if (digits.length < 9 || digits.length > 13) {
+    return { status: "error", error: "Enter a valid phone number (9-13 digits)." };
+  }
+  return { status: "ok", value: String(raw ?? "").trim() };
+};
+var GUEST_MAX_OPEN_ORDERS_PER_CONTACT = 5;
 var describeOrderItem = (order) => {
   const parts = [String(order.item_name || "Merch item")];
   if (order.size) parts.push(`(${order.size})`);
@@ -5207,7 +5500,8 @@ var sendStatusEmail = async (kind, order, alertRoles, alertIntro) => {
         alertRoles,
         `SC Basimbuzi order ${order.id} \u2014 ${describeOrderItem(payload)}`,
         alert.html,
-        alert.text
+        alert.text,
+        email ? [email] : []
       );
       if (notify.failed > 0) {
         await logAudit({
@@ -5222,6 +5516,21 @@ var sendStatusEmail = async (kind, order, alertRoles, alertIntro) => {
   } catch (err) {
     console.error("sendStatusEmail failed:", err instanceof Error ? err.message : err);
   }
+};
+var loadOrderableItem = async (itemId, size) => {
+  if (!itemId) return { status: "error", error: "Select an item to order.", code: 400 };
+  if (!size) return { status: "error", error: "Select a size.", code: 400 };
+  const { data: siteRow } = await getDb().from("site_content").select("content").eq("id", 1).maybeSingle();
+  const site = siteRow?.content && typeof siteRow.content === "object" ? siteRow.content : {};
+  const items = Array.isArray(site.merch) ? site.merch : [];
+  const item = items.find((m) => String(m?.id || "") === itemId);
+  if (!item) return { status: "error", error: "That item is no longer available.", code: 400 };
+  if (item.inStock === false) return { status: "error", error: "That item is currently out of stock.", code: 400 };
+  const sizes = Array.isArray(item.sizes) && item.sizes.length > 0 ? item.sizes : ["S", "M", "L", "XL"];
+  if (!sizes.includes(size)) return { status: "error", error: "Select a valid size for this item.", code: 400 };
+  const priceUgx = Math.max(0, Number(item.priceUgx) || 0);
+  if (priceUgx <= 0) return { status: "error", error: "This item has no price configured yet. Please contact the club.", code: 400 };
+  return { status: "ok", item, priceUgx };
 };
 var canSeeMerch = (user) => user.role === "OWNER" || user.role === "ADMIN" || user.role === "TREASURER" || user.role === "PROCUREMENT" || user.permissions.canApproveMerchPayments === true || user.permissions.canFulfilMerch === true;
 var canApprove = (user) => user.role === "OWNER" || user.role === "ADMIN" || user.role === "TREASURER" || user.permissions.canApproveMerchPayments === true;
@@ -5314,7 +5623,7 @@ var meCreateOrder = async (ctx) => {
       receiptNumber: orderId,
       description: `Member ${record.name} placed merch order ${orderId}: ${describeOrderItem(insertRow)} \u2014 UGX ${priceUgx.toLocaleString()} (${status}).`
     });
-    await sendStatusEmail(status === "PAYMENT_SUBMITTED" ? "placed" : "placed", insertRow, ["TREASURER", "OWNER"], `New merch order placed${proofPath ? " with payment proof" : " \u2014 proof pending"}`);
+    await sendStatusEmail("placed", insertRow, ["TREASURER", "OWNER"], `New merch order placed${proofPath ? " with payment proof" : " \u2014 proof pending"}`);
     return ok({
       success: true,
       data: mapOrderRow(insertRow),
@@ -5441,6 +5750,110 @@ var meCancelOrder = async (ctx) => {
       description: `Merch order ${orderId} cancelled by member.`
     });
     return ok({ success: true, data: mapOrderRow(updated), message: "Order cancelled." });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var OPEN_ORDER_STATUSES = ["PLACED", "PAYMENT_SUBMITTED", "PAYMENT_APPROVED", "READY"];
+var countOpenGuestOrdersFor = async (email, phone) => {
+  const emailNorm = String(email || "").trim().toLowerCase();
+  const phoneDigits = normalizePhoneDigits(phone);
+  const { data, error } = await getDb().from("merch_orders").select("member_email, member_phone").eq("member_id", GUEST_MEMBER_ID).in("status", OPEN_ORDER_STATUSES).limit(500);
+  if (error) throw new Error(error.message);
+  let count = 0;
+  for (const row of data || []) {
+    if (emailNorm && String(row.member_email || "").trim().toLowerCase() === emailNorm) count += 1;
+    else if (phoneDigits) {
+      const rowDigits = normalizePhoneDigits(row.member_phone);
+      if (rowDigits && rowDigits.slice(-9) === phoneDigits.slice(-9)) count += 1;
+    }
+  }
+  return count;
+};
+var publicCreateGuestOrder = async (ctx) => {
+  try {
+    const body = ctx.body || {};
+    if (body.consent !== true && body.consent !== "true" && body.consent !== "on") {
+      return fail(400, { success: false, error: "Please agree to the Privacy Notice to place your order." });
+    }
+    const name = validateGuestName(body.guestName);
+    if (name.status === "error") return fail(400, { success: false, error: name.error });
+    const email = validateGuestEmail(body.guestEmail);
+    if (email.status === "error") return fail(400, { success: false, error: email.error });
+    const phone = validateGuestPhone(body.guestPhone);
+    if (phone.status === "error") return fail(400, { success: false, error: phone.error });
+    const itemId = String(body.itemId || "").trim();
+    const size = String(body.size || "").trim().slice(0, 12);
+    const loaded = await loadOrderableItem(itemId, size);
+    if (loaded.status === "error") return fail(loaded.code, { success: false, error: loaded.error });
+    const shirtName = validateShirtName(body.shirtName);
+    if (shirtName.status === "error") return fail(400, { success: false, error: shirtName.error });
+    const shirtNumber = validateShirtNumber(body.shirtNumber);
+    if (shirtNumber.status === "error") return fail(400, { success: false, error: shirtNumber.error });
+    const location = validateLocation(body.location);
+    if (location.status === "error") return fail(400, { success: false, error: location.error });
+    const notes = String(body.notes || "").trim().slice(0, 300);
+    const paymentReference = String(body.paymentReference || "").trim().slice(0, 80);
+    const proof = body.proofDataUrl ? parseProofDataUrl(body.proofDataUrl) : { status: "none" };
+    if (proof.status === "error") {
+      return fail(400, { success: false, error: proof.error });
+    }
+    const openCount = await countOpenGuestOrdersFor(email.value, phone.value);
+    if (openCount >= GUEST_MAX_OPEN_ORDERS_PER_CONTACT) {
+      return fail(429, {
+        success: false,
+        error: `This email/phone already has ${GUEST_MAX_OPEN_ORDERS_PER_CONTACT} open orders. Please wait for them to be delivered or contact the club.`
+      });
+    }
+    const year = nowDateStr().slice(0, 4);
+    const orderId = await nextReceiptNumber(`MER-${year}`);
+    let proofPath = "";
+    let proofAt = null;
+    if (proof.status === "ok") {
+      const upload = await uploadPrivateFile(BUCKET_PROOFS, `orders/${orderId}`, body.proofDataUrl);
+      if (!upload.ok) return fail(400, { success: false, error: upload.error });
+      proofPath = upload.path;
+      proofAt = (/* @__PURE__ */ new Date()).toISOString();
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const status = proofPath ? "PAYMENT_SUBMITTED" : "PLACED";
+    const insertRow = {
+      id: orderId,
+      member_id: GUEST_MEMBER_ID,
+      member_name: name.value,
+      member_email: email.value,
+      member_phone: phone.value,
+      item_id: itemId,
+      item_name: String(loaded.item.name || "Club item").slice(0, 100),
+      size,
+      shirt_name: shirtName.value,
+      shirt_number: shirtNumber.value,
+      price_ugx: loaded.priceUgx,
+      status,
+      payment_reference: paymentReference,
+      location: location.value,
+      notes,
+      proof_path: proofPath,
+      proof_uploaded_at: proofAt,
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+    const { error: insErr } = await getDb().from("merch_orders").insert(insertRow);
+    if (insErr) throw new Error(insErr.message);
+    await recordEvent(orderId, `guest:${email.value}`, "", status, proofPath ? "Guest order placed with payment proof" : "Guest order placed (proof pending)");
+    await logAudit({
+      user: name.value,
+      userEmail: email.value,
+      action: "MERCH_ORDER_PLACED",
+      receiptNumber: orderId,
+      description: `Guest ${name.value} (${phone.value}) placed merch order ${orderId}: ${describeOrderItem(insertRow)} \u2014 UGX ${loaded.priceUgx.toLocaleString()} (${status}).`
+    });
+    await sendStatusEmail("placed", insertRow, ["TREASURER", "OWNER"], `New guest merch order placed${proofPath ? " with payment proof" : " \u2014 proof pending"}`);
+    return ok({
+      success: true,
+      data: mapOrderRow(insertRow),
+      message: proofPath ? `Order ${orderId} placed. Your payment proof will be verified by the treasurer.` : `Order ${orderId} placed. Pay to the club account, then send your payment screenshot or transaction ID to the club (reply to your confirmation email) so it can be attached to ${orderId}.`
+    });
   } catch (err) {
     return errorResult(err);
   }
@@ -5628,7 +6041,7 @@ var staffTransition = async (ctx, action) => {
         receiptNumber = await nextReceiptNumber(`${prefix}-${year}`);
         const txRow = {
           receipt_number: receiptNumber,
-          transaction_id: import_crypto6.default.randomUUID(),
+          transaction_id: import_crypto7.default.randomUUID(),
           member_id: String(row.member_id || ""),
           type: "INFLOW",
           date: nowDateStr(),
@@ -5747,7 +6160,7 @@ var adminSupplierPayment = async (ctx) => {
     const now = /* @__PURE__ */ new Date();
     const row = {
       receipt_number: voucherNumber,
-      transaction_id: import_crypto6.default.randomUUID(),
+      transaction_id: import_crypto7.default.randomUUID(),
       member_id: null,
       type: "OUTFLOW",
       date: nowDateStr(now),
@@ -6677,6 +7090,8 @@ var routes = [
     }
   },
   { segments: ["users", "password"], handle: setUserPassword },
+  { segments: ["users", "invite"], handle: sendUserInvite },
+  { segments: ["public", "accept-invite"], handle: publicAcceptInvite },
   // --- transactions / ledger ----------------------------------------------
   { segments: ["transactions"], handle: createTransaction },
   { segments: ["transactions", ":receipt"], handle: deleteTransaction },
@@ -6709,6 +7124,9 @@ var routes = [
   { segments: ["me", "merch-orders"], handle: async (ctx) => ctx.method === "POST" ? meCreateOrder(ctx) : meListMyOrders(ctx) },
   { segments: ["me", "merch-orders", ":id", "proof"], handle: meUploadProof },
   { segments: ["me", "merch-orders", ":id", "cancel"], handle: meCancelOrder },
+  // --- guest merch orders (public, no sign-in; stage updates go out by EMAIL —
+  // there is deliberately NO public order search/track endpoint) --------------
+  { segments: ["public", "merch-orders"], handle: publicCreateGuestOrder },
   // --- merch admin (Phase D) -----------------------------------------------
   { segments: ["admin", "merch", "orders"], handle: adminListOrders },
   { segments: ["admin", "merch", "analytics"], handle: adminMerchAnalytics },

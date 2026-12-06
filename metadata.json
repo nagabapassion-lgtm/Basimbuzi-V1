@@ -1,6 +1,6 @@
 {
   "name": "SC Basimbuzi Receipt Management System",
-  "description": "Digital payment and receipt management system for SC Basimbuzi with Google Sheets database, atomic receipt numbering, and automated email receipts.",
+  "description": "Digital management including member support system for Sc Basimbuzi payment.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

@@ -9,6 +9,14 @@ import {
   resolveSafeMediaUrl
 } from '../src/utils/security';
 import { resolveUserPermissions, getDefaultPermissions, User } from '../src/types';
+import {
+  validateGuestName,
+  validateGuestEmail,
+  validateGuestPhone,
+  normalizePhoneDigits,
+  GUEST_MEMBER_ID,
+  GUEST_MAX_OPEN_ORDERS_PER_CONTACT
+} from '../lib/backend/merch-logic';
 
 describe('Security & Data Validation Tests', () => {
   test('escapeHtml prevents XSS and template injection', () => {
@@ -630,3 +638,125 @@ describe('CMS Media URL Persistence & XSS Guard Tests', () => {
 });
 
 
+
+describe('Guest Merch Ordering & Order-Contact Verification Tests', () => {
+  test('validateGuestName accepts normal names and rejects junk', () => {
+    assert.strictEqual(validateGuestName('Brian Ssemakula').status, 'ok');
+    assert.strictEqual(validateGuestName("D'Angelo Nsubuga-Kirabira").status, 'ok');
+    assert.strictEqual(validateGuestName('B').status, 'error');
+    assert.strictEqual(validateGuestName('  ').status, 'error');
+    assert.strictEqual(validateGuestName('Hacker <script>').status, 'error');
+    assert.strictEqual(validateGuestName(null).status, 'error');
+  });
+
+  test('validateGuestEmail requires a plausible address', () => {
+    assert.strictEqual(validateGuestEmail('fan@gmail.com').status, 'ok');
+    const lowered = validateGuestEmail('FAN@Gmail.Com');
+    if (lowered.status === 'ok') assert.strictEqual(lowered.value, 'fan@gmail.com');
+    assert.strictEqual(validateGuestEmail('no-at-sign').status, 'error');
+    assert.strictEqual(validateGuestEmail('').status, 'error');
+    assert.strictEqual(validateGuestEmail(undefined).status, 'error');
+  });
+
+  test('validateGuestPhone accepts Ugandan formats and rejects short strings', () => {
+    assert.strictEqual(validateGuestPhone('0771 234 567').status, 'ok');
+    assert.strictEqual(validateGuestPhone('+256 70 123 4567').status, 'ok');
+    assert.strictEqual(validateGuestPhone('077123').status, 'error');
+    assert.strictEqual(validateGuestPhone('not-a-phone').status, 'error');
+    assert.strictEqual(validateGuestPhone('').status, 'error');
+  });
+
+  test('normalizePhoneDigits unifies 07 / 256 / +256 formats', () => {
+    assert.strictEqual(normalizePhoneDigits('0771 234 567'), '256771234567');
+    assert.strictEqual(normalizePhoneDigits('+256 77 123 4567'), '256771234567');
+    assert.strictEqual(normalizePhoneDigits('256771234567'), '256771234567');
+    assert.strictEqual(normalizePhoneDigits('0771-ABC-234-567'), '256771234567');
+  });
+
+  test('GUEST_MEMBER_ID marks guest rows and the open-order cap is sane', () => {
+    assert.strictEqual(GUEST_MEMBER_ID, 'GUEST');
+    assert.strictEqual(GUEST_MAX_OPEN_ORDERS_PER_CONTACT >= 1 && GUEST_MAX_OPEN_ORDERS_PER_CONTACT <= 20, true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// STAFF INVITE / SELF-SET PASSWORD (pure invite-logic helpers)
+// ---------------------------------------------------------------------------
+import {
+  generateInviteToken,
+  hashInviteToken,
+  inviteExpiryIso,
+  isInviteUsable,
+  validateInvitePassword,
+  inviteLinkUrl,
+  maskEmail,
+  roleLabel,
+  INVITE_TTL_HOURS,
+  MIN_INVITE_PASSWORD_LENGTH
+} from '../lib/backend/invite-logic';
+
+describe('Staff invite / self-set password tests', () => {
+  test('invite tokens are strong, URL-safe and hash deterministically', () => {
+    const token = generateInviteToken();
+    assert.strictEqual(typeof token, 'string');
+    assert.ok(token.length >= 40, 'token should carry ~256 bits of entropy');
+    assert.ok(/^[A-Za-z0-9_-]+$/.test(token), 'token must be URL-safe');
+    // hash is stable and never equals the token
+    assert.strictEqual(hashInviteToken(token), hashInviteToken(token));
+    assert.notStrictEqual(hashInviteToken(token), token);
+    // different tokens hash differently
+    assert.notStrictEqual(hashInviteToken(token), hashInviteToken(generateInviteToken()));
+    // a database leak of hashes must not expose usable links: hash length fixed
+    assert.strictEqual(hashInviteToken('').length, 64);
+  });
+
+  test('isInviteUsable enforces single-use + expiry', () => {
+    const now = '2026-12-07T12:00:00.000Z';
+    const fresh = { used_at: null, expires_at: '2026-12-09T12:00:00.000Z' };
+    assert.strictEqual(isInviteUsable(fresh, now), true);
+    assert.strictEqual(isInviteUsable({ ...fresh, used_at: now }, now), false, 'used links never work');
+    assert.strictEqual(isInviteUsable({ used_at: null, expires_at: '2026-12-07T11:59:59.000Z' }, now), false, 'expired links never work');
+    assert.strictEqual(isInviteUsable(null, now), false);
+    assert.strictEqual(isInviteUsable({ used_at: null, expires_at: '' }, now), false);
+    assert.strictEqual(isInviteUsable({ used_at: null, expires_at: 'not-a-date' }, now), false);
+  });
+
+  test('inviteExpiryIso is exactly INVITE_TTL_HOURS ahead', () => {
+    const base = '2026-12-07T09:30:00.000Z';
+    const exp = inviteExpiryIso(base);
+    const expected = new Date(new Date(base).getTime() + INVITE_TTL_HOURS * 3600 * 1000).toISOString();
+    assert.strictEqual(exp, expected);
+    // garbage input falls back to "now" rather than producing Invalid Date
+    const fallback = inviteExpiryIso('garbage');
+    assert.strictEqual(Number.isNaN(new Date(fallback).getTime()), false);
+  });
+
+  test('validateInvitePassword demands 8+ chars with a letter and a number', () => {
+    const good = validateInvitePassword('Passw0rd');
+    assert.strictEqual(good.status, 'ok');
+    if (good.status === 'ok') assert.strictEqual(good.value, 'Passw0rd');
+    assert.strictEqual(validateInvitePassword('short1').status, 'error', 'below minimum length');
+    assert.strictEqual(validateInvitePassword('onlyletters').status, 'error', 'no digit');
+    assert.strictEqual(validateInvitePassword('12345678').status, 'error', 'no letter');
+    assert.strictEqual(validateInvitePassword('').status, 'error');
+    assert.strictEqual(validateInvitePassword(null).status, 'error');
+    assert.strictEqual(validateInvitePassword(undefined).status, 'error');
+    assert.strictEqual(validateInvitePassword('x'.repeat(101) + '1').status, 'error', 'over max length');
+    assert.ok(MIN_INVITE_PASSWORD_LENGTH >= 8);
+  });
+
+  test('invite links point at the public set-password page with the token', () => {
+    const link = inviteLinkUrl('AbC_123-token');
+    assert.ok(link.startsWith('https://basimbuziv1.vercel.app/set-password?token='), 'link target');
+    assert.ok(link.includes('AbC_123-token'));
+  });
+
+  test('maskEmail and roleLabel are presentation-safe', () => {
+    assert.strictEqual(maskEmail('jotham.itungo@gmail.com'), 'jo******@gmail.com');
+    assert.strictEqual(maskEmail('a@b.co'), 'a*@b.co');
+    assert.strictEqual(maskEmail('noatsign'), 'noatsign');
+    assert.strictEqual(roleLabel('VICE_PRESIDENT'), 'Vice President');
+    assert.strictEqual(roleLabel('PROCUREMENT'), 'Procurement & Logistics');
+    assert.strictEqual(roleLabel('unknown_role'), 'unknown_role');
+  });
+});

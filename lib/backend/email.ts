@@ -456,6 +456,64 @@ export const sendOtpEmail = async (
   });
 };
 
+/**
+ * Staff invite / password-reset: the recipient chooses their OWN password on
+ * the public /set-password page. The link is single-use and expires after
+ * INVITE_TTL_HOURS; the club never sees the password the staff member picks.
+ */
+export const sendStaffInviteEmail = async (
+  to: string,
+  opts: { name: string; roleLabel: string; link: string; hours: number; reset: boolean }
+): Promise<EmailSendResult> => {
+  const heading = opts.reset
+    ? 'Set your new SC Basimbuzi password'
+    : 'You have been added to the SC Basimbuzi system';
+  const intro = opts.reset
+    ? 'A new password link was requested for your staff account. Tap the button below and choose your own new password — the club does not see it.'
+    : `You have been added to the club system as ${opts.roleLabel}. Create your own password with the button below — the person who added you never sees it.`;
+  const bodyHtml = `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
+    <td style="padding:24px 26px 26px;">
+      <div style="font-size:18px; font-weight:bold; color:${NAVY_DEEP};">${esc(heading)}</div>
+      <p style="font-size:13px; color:${INK}; line-height:1.7; margin:10px 0 18px;">${esc(intro)}</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td align="center">
+          <a href="${esc(opts.link)}" style="display:inline-block; background-color:${BLUE}; color:#ffffff; font-size:14px; font-weight:bold; letter-spacing:0.6px; padding:13px 30px; border-radius:10px; text-decoration:none;">Set my password</a>
+        </td>
+      </tr></table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;"><tr>
+        <td align="center" style="background-color:${CREAM}; border:1px dashed ${GOLD}; border-radius:12px; padding:12px 10px;">
+          <div style="font-size:10px; font-weight:bold; letter-spacing:1.4px; color:#98a0b3; margin-bottom:5px;">IF THE BUTTON DOES NOT WORK, COPY THIS LINK</div>
+          <div style="font-size:11.5px; color:${NAVY_DEEP}; word-break:break-all;">${esc(opts.link)}</div>
+        </td>
+      </tr></table>
+      <p style="font-size:11.5px; color:#8a93a6; line-height:1.6; margin:16px 0 0;">
+        This link works once and expires in ${esc(String(opts.hours))} hours. If it expires, ask the club
+        to send a fresh one. If you were not expecting this email, you can safely ignore it.
+      </p>
+    </td>
+  </tr></table>`;
+  return sendViaAnyProvider({
+    to,
+    toName: opts.name,
+    subject: opts.reset
+      ? 'Set your SC Basimbuzi password'
+      : 'Welcome to SC Basimbuzi — set your password',
+    html: emailShell(crestHeader(opts.reset ? 'PASSWORD LINK' : 'WELCOME', NAVY), bodyHtml),
+    text: [
+      `SC Basimbuzi — ${opts.reset ? 'password reset link' : 'staff invitation'}`,
+      '',
+      intro,
+      '',
+      `Open this link to set your password (single use, expires in ${opts.hours} hours):`,
+      opts.link,
+      '',
+      'If you were not expecting this email, ignore it and contact the club.'
+    ].join('\n'),
+    tags: ['staff_invite']
+  });
+};
+
 /** Formatted copy of a receipt (inflow) or expense voucher (outflow). */
 export const sendReceiptEmail = async (tx: Transaction): Promise<EmailSendResult> => {
   const isOutflow = String(tx.type || 'INFLOW').toUpperCase() === 'OUTFLOW';
@@ -560,6 +618,10 @@ export interface MerchEmailOrder {
   receiptNumber?: string;
 }
 
+/** Club contact address shown when a buyer needs the club's help (no public tracking page exists). */
+const merchContactLine = (): string =>
+  `Keep this email — it confirms your order. If you ever need help with it, just reply to this email or contact the club and quote your order number.`;
+
 const merchPrintLine = (order: MerchEmailOrder): string => {
   const print = [String(order.shirtName || '').trim(), Number(order.shirtNumber) > 0 ? String(order.shirtNumber) : '']
     .filter(Boolean)
@@ -627,6 +689,12 @@ export const sendMerchMemberEmail = async (
     rows.push(['Delivery note', esc(order.deliveryNote)]);
   }
 
+  // placed/rejected both leave the buyer owing an action (pay + upload proof /
+  // re-upload) — remind them how to get their proof to the club.
+  const noteText = ['placed', 'rejected'].includes(kind)
+    ? `${meta.note} ${merchContactLine()}`
+    : meta.note;
+
   const bodyHtml = `
   ${amountBlock({
     label: 'ORDER TOTAL',
@@ -644,7 +712,7 @@ export const sendMerchMemberEmail = async (
   </tr></table>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FONT}"><tr>
     <td style="padding:14px 26px 22px;">
-      <div style="font-size:12px; color:#6b7280; line-height:1.7;">${esc(meta.note)}</div>
+      <div style="font-size:12px; color:#6b7280; line-height:1.7;">${esc(noteText)}</div>
     </td>
   </tr></table>`;
 
@@ -661,7 +729,7 @@ export const sendMerchMemberEmail = async (
       `Deliver to: ${order.location || '—'}`,
       order.rejectionReason ? `Reason: ${order.rejectionReason}` : '',
       '',
-      meta.note
+      noteText
     ]
       .filter(Boolean)
       .join('\n'),

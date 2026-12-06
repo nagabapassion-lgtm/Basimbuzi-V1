@@ -325,7 +325,14 @@ export const MerchOrdersView: React.FC = () => {
                           {order.id}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900 dark:text-white">{order.memberName}</div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-slate-900 dark:text-white">{order.memberName}</span>
+                            {order.memberId === 'GUEST' && (
+                              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                GUEST
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[11px] text-slate-400">{order.memberPhone || order.memberEmail}</div>
                         </td>
                         <td className="px-4 py-3">

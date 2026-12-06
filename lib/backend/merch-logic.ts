@@ -217,6 +217,79 @@ export const computeMerchAnalytics = (
   };
 };
 
+// ---------------------------------------------------------------------------
+// Guest (non-member) ordering — shared pure helpers
+// ---------------------------------------------------------------------------
+
+/** member_id marker stored on orders placed without a member account. */
+export const GUEST_MEMBER_ID = 'GUEST';
+
+/** Guest display name: 2-60 visible characters. */
+export const validateGuestName = (
+  raw: unknown
+): { status: 'ok'; value: string } | { status: 'error'; error: string } => {
+  const value = String(raw ?? '').trim().replace(/\s+/g, ' ');
+  if (value.length < 2 || value.length > 60) {
+    return { status: 'error', error: 'Enter your full name (2-60 characters).' };
+  }
+  if (!/^[A-Za-z .'`-]+$/.test(value)) {
+    return { status: 'error', error: 'Name may only contain letters, spaces, dots, apostrophes and hyphens.' };
+  }
+  return { status: 'ok', value };
+};
+
+const isPlausibleGuestEmail = (email: string): boolean =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 120;
+
+/** Guest email — required so the order confirmation + track link can be delivered. */
+export const validateGuestEmail = (
+  raw: unknown
+): { status: 'ok'; value: string } | { status: 'error'; error: string } => {
+  const value = String(raw ?? '').trim().toLowerCase();
+  if (!value) {
+    return { status: 'error', error: 'Enter your email address — the order confirmation and every status update are emailed there.' };
+  }
+  if (!isPlausibleGuestEmail(value)) {
+    return { status: 'error', error: 'Enter a valid email address (e.g. you@example.com).' };
+  }
+  return { status: 'ok', value };
+};
+
+/**
+ * Normalizes a phone for comparison: strips everything but digits, drops a
+ * leading 0 and re-prefixes 256 (Uganda) so 0771234567, 256771234567 and
+ * +256 77 123 4567 all compare equal. Returns the bare digits.
+ */
+export const normalizePhoneDigits = (raw: unknown): string => {
+  const digits = String(raw ?? '').replace(/\D/g, '');
+  if (!digits) return '';
+  const stripped = digits.replace(/^0+/, '');
+  if (stripped.length >= 9 && digits.startsWith('0')) return `256${stripped}`;
+  return stripped || digits;
+};
+
+/** Guest phone — required so the club can reach the buyer about delivery. */
+export const validateGuestPhone = (
+  raw: unknown
+): { status: 'ok'; value: string } | { status: 'error'; error: string } => {
+  const digits = normalizePhoneDigits(raw);
+  if (!digits) {
+    return { status: 'error', error: 'Enter your phone number (e.g. 0771 234 567) — delivery is arranged on it.' };
+  }
+  if (digits.length < 9 || digits.length > 13) {
+    return { status: 'error', error: 'Enter a valid phone number (9-13 digits).' };
+  }
+  return { status: 'ok', value: String(raw ?? '').trim() };
+};
+
+export interface OrderContactRow {
+  member_email?: string;
+  member_phone?: string;
+}
+
+/** Guest spam guard: how many open orders one email/phone may hold at once. */
+export const GUEST_MAX_OPEN_ORDERS_PER_CONTACT = 5;
+
 /** Friendly sentence fragment for emails, e.g. "Full Kit (L) — print: BRIAN 7". */
 export const describeOrderItem = (order: {
   item_name?: string;

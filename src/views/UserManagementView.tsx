@@ -25,19 +25,9 @@ import {
   Send,
   HelpCircle,
   ExternalLink,
-  Eye,
-  EyeOff,
-  Copy,
-  Lock,
-  Sparkles
+  Mail,
+  Copy
 } from 'lucide-react';
-
-const generateRandomPassword = (prefix = 'Staff'): string => {
-  const symbols = ['@', '#', '$', '%'];
-  const sym = symbols[Math.floor(Math.random() * symbols.length)];
-  const num = Math.floor(1000 + Math.random() * 9000);
-  return `${prefix}${sym}${num}`;
-};
 
 export const UserManagementView: React.FC = () => {
   const { 
@@ -72,37 +62,42 @@ export const UserManagementView: React.FC = () => {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(true);
   const [role, setRole] = useState<UserRole>('ADMIN');
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [permissions, setPermissions] = useState<UserPermissions>(getDefaultPermissions('ADMIN'));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  // Invite outcome shown inside the add modal after a password-less save
+  const [addResult, setAddResult] = useState<{
+    emailSent: boolean;
+    emailError: string;
+    inviteUrl: string;
+    message: string;
+  } | null>(null);
 
   // Edit User Modal state
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
-  const [editPassword, setEditPassword] = useState('');
-  const [showEditPassword, setShowEditPassword] = useState(false);
   const [editRole, setEditRole] = useState<UserRole>('ADMIN');
   const [editStatus, setEditStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [editPermissions, setEditPermissions] = useState<UserPermissions>(getDefaultPermissions('ADMIN'));
   const [isEditSubmitting, setIsEditSubmitting] = useState(false);
   const [editModalError, setEditModalError] = useState<string | null>(null);
 
-  // Dedicated Quick Password Change Modal
-  const [quickPasswordUser, setQuickPasswordUser] = useState<User | null>(null);
-  const [newPassword, setNewPassword] = useState('');
-  const [showNewPassword, setShowNewPassword] = useState(true);
-  const [isSavingPassword, setIsSavingPassword] = useState(false);
-  const [quickPasswordError, setQuickPasswordError] = useState<string | null>(null);
-
-  // Table show/hide passwords & copy feedback
-  const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
-  const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
+  // Password-setup link modal (staff choose their OWN passwords; the owner
+  // never sees or sets one)
+  const [inviteUser, setInviteUser] = useState<User | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteResult, setInviteResult] = useState<{
+    emailSent: boolean;
+    emailError: string;
+    inviteUrl: string;
+    message: string;
+  } | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   // Deletion modal state
   const [userToDelete, setUserToDelete] = useState<{ email: string; name: string } | null>(null);
@@ -167,12 +162,11 @@ export const UserManagementView: React.FC = () => {
   const openAddModal = () => {
     setName('');
     setEmail('');
-    setPassword(generateRandomPassword('Staff'));
-    setShowPassword(true);
     setRole('ADMIN');
     setStatus('ACTIVE');
     setPermissions(getDefaultPermissions('ADMIN'));
     setModalError(null);
+    setAddResult(null);
     setIsAddModalOpen(true);
   };
 
@@ -180,65 +174,46 @@ export const UserManagementView: React.FC = () => {
     setEditingUser(user);
     setEditName(user.name);
     setEditEmail(user.email);
-    setEditPassword(user.password || '');
-    setShowEditPassword(false);
     setEditRole(user.role);
     setEditStatus(user.status);
     setEditPermissions(resolveUserPermissions(user));
     setEditModalError(null);
   };
 
-  const handleOpenQuickPassword = (user: User) => {
-    setQuickPasswordUser(user);
-    setNewPassword(user.password || generateRandomPassword('Staff'));
-    setShowNewPassword(true);
-    setQuickPasswordError(null);
+  const handleOpenInvite = (user: User) => {
+    setInviteUser(user);
+    setInviteError(null);
+    setInviteResult(null);
+    setCopiedLink(false);
   };
 
-  const handleQuickPasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!quickPasswordUser) return;
-    setQuickPasswordError(null);
-
-    const cleanPass = newPassword.trim();
-    if (!cleanPass) {
-      setQuickPasswordError('Please enter a password.');
-      return;
-    }
-    if (cleanPass.length < 4) {
-      setQuickPasswordError('Password must be at least 4 characters.');
-      return;
-    }
-
-    setIsSavingPassword(true);
+  const handleSendInvite = async () => {
+    if (!inviteUser) return;
+    setInviteError(null);
+    setInviteBusy(true);
     try {
-      const res = await editUser(quickPasswordUser.email, {
-        password: cleanPass
-      });
+      const res = await api.sendUserInvite(inviteUser.email, currentUser?.email || '');
       if (res.success) {
-        setQuickPasswordUser(null);
+        const invite: any = (res as any).invite || res.data || null;
+        setInviteResult({
+          emailSent: Boolean(invite?.emailSent),
+          emailError: String(invite?.emailError || ''),
+          inviteUrl: String(invite?.inviteUrl || ''),
+          message: res.message || 'Password link sent.'
+        });
       } else {
-        setQuickPasswordError(res.error || 'Failed to update password.');
+        setInviteError(res.error || 'Could not send the password link.');
       }
     } finally {
-      setIsSavingPassword(false);
+      setInviteBusy(false);
     }
   };
 
-  const handleCopyPassword = (pwd?: string, email?: string) => {
-    if (!pwd) return;
-    navigator.clipboard.writeText(pwd);
-    if (email) {
-      setCopiedEmail(email);
-      setTimeout(() => setCopiedEmail(null), 2500);
-    }
-  };
-
-  const toggleTablePasswordVisibility = (email: string) => {
-    setVisiblePasswords(prev => ({
-      ...prev,
-      [email]: !prev[email]
-    }));
+  const handleCopyLink = (link: string) => {
+    if (!link) return;
+    navigator.clipboard.writeText(link);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2500);
   };
 
   const handleAddSubmit = async (e: React.FormEvent) => {
@@ -257,30 +232,30 @@ export const UserManagementView: React.FC = () => {
       return;
     }
 
-    const cleanPassword = password.trim();
-    if (!cleanPassword) {
-      setModalError('Please assign a login password for this staff member.');
-      return;
-    }
-
-    if (cleanPassword.length < 4) {
-      setModalError('Password must be at least 4 characters long.');
-      return;
-    }
-
+    // NOTE: no password here — the staff member sets their own via the
+    // emailed single-use link (owner never chooses or sees passwords).
     setIsSubmitting(true);
     const res = await addUser({
       name: name.trim(),
       email: cleanEmail,
       role,
       status,
-      password: cleanPassword,
       permissions
     });
     setIsSubmitting(false);
 
     if (res.success) {
-      setIsAddModalOpen(false);
+      const invite: any = (res as any).invite || null;
+      if (invite && invite.inviteUrl) {
+        setAddResult({
+          emailSent: Boolean(invite.emailSent),
+          emailError: String(invite.emailError || ''),
+          inviteUrl: String(invite.inviteUrl),
+          message: (res as any).message || 'Staff member saved.'
+        });
+      } else {
+        setIsAddModalOpen(false);
+      }
     } else {
       setModalError(res.error || 'Failed to add staff member.');
     }
@@ -303,19 +278,14 @@ export const UserManagementView: React.FC = () => {
       return;
     }
 
-    const cleanPassword = editPassword.trim();
-    if (cleanPassword && cleanPassword.length < 4) {
-      setEditModalError('Password must be at least 4 characters long.');
-      return;
-    }
-
+    // NOTE: passwords are never edited here — staff set their own via the
+    // emailed password link (the "Password link" action on each row).
     setIsEditSubmitting(true);
     const res = await editUser(editingUser.email, {
       name: editName.trim(),
       email: cleanEmail,
       role: editRole,
       status: editStatus,
-      password: cleanPassword || undefined,
       permissions: editPermissions
     });
     setIsEditSubmitting(false);
@@ -357,7 +327,7 @@ export const UserManagementView: React.FC = () => {
             </h1>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Authorize system administrators and receipt issuers with custom role-based permissions.
+            Authorize system administrators and receipt issuers with role-based permissions. Staff choose their own passwords through private email links.
           </p>
         </div>
 
@@ -500,45 +470,18 @@ export const UserManagementView: React.FC = () => {
                       </span>
                     </td>
 
-                    {/* Password column with show/hide toggle, copy button, and quick edit */}
-                    <td className="px-5 py-4 font-mono text-xs text-slate-700 dark:text-slate-300">
-                      <div className="flex items-center gap-1.5 flex-nowrap">
-                        <div className="bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 inline-flex items-center gap-1 font-mono text-xs">
-                          <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span>
-                            {visiblePasswords[u.email] 
-                              ? (u.password || 'Not set') 
-                              : '••••••••'}
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => toggleTablePasswordVisibility(u.email)}
-                          title={visiblePasswords[u.email] ? 'Hide password' : 'Show password'}
-                          className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded transition cursor-pointer"
-                        >
-                          {visiblePasswords[u.email] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleCopyPassword(u.password || '', u.email)}
-                          title="Copy password to share"
-                          className="p-1 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded transition cursor-pointer"
-                        >
-                          {copiedEmail === u.email ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleOpenQuickPassword(u)}
-                          title="Edit / Reset Password"
-                          className="px-2 py-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 rounded-md hover:bg-blue-100 dark:hover:bg-blue-900/60 transition cursor-pointer"
-                        >
-                          Edit
-                        </button>
-                      </div>
+                    {/* Password column — staff set their OWN passwords via a
+                        single-use emailed link; the owner never sees one */}
+                    <td className="px-5 py-4">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenInvite(u)}
+                        title="Email a password-setup link — the staff member chooses their own password"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[10px] font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60 transition cursor-pointer"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Password link</span>
+                      </button>
                     </td>
 
                     <td className="px-5 py-4">
@@ -713,6 +656,49 @@ export const UserManagementView: React.FC = () => {
                 </div>
               )}
 
+              {addResult ? (
+                <div className="space-y-4">
+                  <div className={`p-4 rounded-xl border flex items-start gap-3 ${
+                    addResult.emailSent
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200'
+                      : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200'
+                  }`}>
+                    {addResult.emailSent ? <CheckCircle className="w-5 h-5 shrink-0 mt-0.5" /> : <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />}
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold">{addResult.emailSent ? 'Invitation email sent' : 'Email could not be sent'}</p>
+                      <p className="text-[11px] leading-relaxed">{addResult.message}</p>
+                    </div>
+                  </div>
+
+                  {addResult.inviteUrl && (
+                    <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                      <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        Setup link (works once, 72 h) — copy it as a backup, e.g. WhatsApp
+                      </span>
+                      <div className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5">
+                        {addResult.inviteUrl}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyLink(addResult.inviteUrl)}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer"
+                      >
+                        {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedLink ? 'Copied' : 'Copy link'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsAddModalOpen(false)}
+                    className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer transition"
+                  >
+                    Done
+                  </button>
+                </div>
+              ) : (
+              <>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Full Name
@@ -741,44 +727,12 @@ export const UserManagementView: React.FC = () => {
                 />
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Initial Login Password <span className="text-red-500">*</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const newP = generateRandomPassword('Staff');
-                      setPassword(newP);
-                      setShowPassword(true);
-                    }}
-                    className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 font-semibold cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>Generate Secure</span>
-                  </button>
-                </div>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter or generate password"
-                    className="w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm font-mono focus:ring-2 focus:ring-blue-600 outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(p => !p)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                  Give this password to the staff member to log in. You can change or reset it anytime.
+              <div className="bg-blue-50 dark:bg-blue-950/40 p-3.5 rounded-xl border border-blue-200 dark:border-blue-900/60 flex items-start gap-2.5">
+                <Mail className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                <p className="text-[11px] text-blue-900 dark:text-blue-200 leading-relaxed">
+                  <span className="font-bold">No password needed.</span> After you add them, this staff member
+                  receives an email with a private, single-use link to choose their OWN password —
+                  you never see or manage it. The link is also shown here as a copyable backup.
                 </p>
               </div>
 
@@ -948,6 +902,8 @@ export const UserManagementView: React.FC = () => {
                   </label>
                 </div>
               </div>
+              </>
+              )}
 
               </ModalBody>
               <ModalFooter className="flex items-center justify-end gap-2">
@@ -958,14 +914,16 @@ export const UserManagementView: React.FC = () => {
                 >
                   Cancel
                 </button>
+                {!addResult && (
                 <button
                   type="submit"
                   disabled={isSubmitting}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5 shadow-sm shadow-blue-600/20 cursor-pointer"
                 >
                   {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
-                  <span>{isSubmitting ? 'Saving...' : 'Add Member'}</span>
+                  <span>{isSubmitting ? 'Saving...' : 'Add & Email Invite'}</span>
                 </button>
+                )}
               </ModalFooter>
             </form>
         </Modal>
@@ -1014,45 +972,26 @@ export const UserManagementView: React.FC = () => {
                 />
               </div>
 
-              {/* Password Section */}
-              <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    User Login Password
-                  </label>
+              {/* Password Section — the staff member sets their own password */}
+              <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 flex items-start gap-2.5">
+                <KeyRound className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-2">
+                  <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                    <span className="font-bold">Password:</span> chosen by the staff member themselves via a
+                    private, single-use email link — it is never set or stored in plain text here.
+                  </p>
                   <button
                     type="button"
                     onClick={() => {
-                      const newP = generateRandomPassword('Staff');
-                      setEditPassword(newP);
-                      setShowEditPassword(true);
+                      handleOpenInvite(editingUser);
+                      setEditingUser(null);
                     }}
-                    className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60 transition cursor-pointer"
                   >
-                    <Sparkles className="w-3 h-3" />
-                    <span>Generate New</span>
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Send password link instead</span>
                   </button>
                 </div>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                  <input
-                    type={showEditPassword ? 'text' : 'password'}
-                    value={editPassword}
-                    onChange={(e) => setEditPassword(e.target.value)}
-                    placeholder="Enter or generate new password"
-                    className="w-full pl-10 pr-10 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm font-mono focus:ring-2 focus:ring-blue-600 outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowEditPassword(p => !p)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
-                  >
-                    {showEditPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                  System Owner / Manager can view, edit, or reset this account&apos;s password at any time.
-                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1259,20 +1198,20 @@ export const UserManagementView: React.FC = () => {
         </Modal>
       )}
 
-      {/* Dedicated Quick Password Reset Dialog */}
-      {quickPasswordUser && (
+      {/* Password Setup Link dialog — the staff member chooses their OWN password */}
+      {inviteUser && (
         <Modal
-          onClose={() => setQuickPasswordUser(null)}
+          onClose={() => setInviteUser(null)}
           icon={<KeyRound className="w-5 h-5 text-amber-600" />}
-          title={`Change Login Password — ${quickPasswordUser.email}`}
+          title={`Password Setup Link — ${inviteUser.email}`}
           size="sm"
         >
-          <form onSubmit={handleQuickPasswordSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="flex flex-col flex-1 min-h-0">
             <ModalBody className="p-6 space-y-4">
-              {quickPasswordError && (
+              {inviteError && (
                 <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 rounded-xl p-3 text-xs text-red-800 dark:text-red-300 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-                  <span>{quickPasswordError}</span>
+                  <span>{inviteError}</span>
                 </div>
               )}
 
@@ -1281,72 +1220,75 @@ export const UserManagementView: React.FC = () => {
                   Staff Account
                 </span>
                 <div className="font-bold text-sm text-slate-900 dark:text-white flex items-center justify-between">
-                  <span>{quickPasswordUser.name}</span>
+                  <span>{inviteUser.name}</span>
                   <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
-                    {quickPasswordUser.role}
+                    {inviteUser.role}
                   </span>
                 </div>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    New Login Password
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewPassword(generateRandomPassword('Staff'));
-                      setShowNewPassword(true);
-                    }}
-                    className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 font-semibold cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>Generate Secure</span>
-                  </button>
-                </div>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                  <input
-                    type={showNewPassword ? 'text' : 'password'}
-                    required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter new password"
-                    className="w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm font-mono focus:ring-2 focus:ring-blue-600 outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPassword(p => !p)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
-                  >
-                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                  Once saved, the user will use this new password to sign into the system.
+              {!inviteResult ? (
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Emails {inviteUser.email} a private, single-use link (valid 72 hours) to choose their own
+                  password. You never see the password. Sending a new link invalidates any previous one.
                 </p>
-              </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className={`p-4 rounded-xl border flex items-start gap-3 ${
+                    inviteResult.emailSent
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200'
+                      : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200'
+                  }`}>
+                    {inviteResult.emailSent ? <CheckCircle className="w-5 h-5 shrink-0 mt-0.5" /> : <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />}
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold">{inviteResult.emailSent ? 'Password link emailed' : 'Email could not be sent'}</p>
+                      <p className="text-[11px] leading-relaxed">{inviteResult.message}</p>
+                    </div>
+                  </div>
+
+                  {inviteResult.inviteUrl && (
+                    <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                      <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        Setup link (works once, 72 h) — copy it as a backup
+                      </span>
+                      <div className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5">
+                        {inviteResult.inviteUrl}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyLink(inviteResult.inviteUrl)}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer"
+                      >
+                        {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedLink ? 'Copied' : 'Copy link'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               </ModalBody>
               <ModalFooter className="flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setQuickPasswordUser(null)}
+                  onClick={() => setInviteUser(null)}
                   className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl transition cursor-pointer"
                 >
-                  Cancel
+                  Close
                 </button>
-                <button
-                  type="submit"
-                  disabled={isSavingPassword || !newPassword.trim()}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5 shadow-sm shadow-blue-600/20 cursor-pointer"
-                >
-                  {isSavingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                  <span>{isSavingPassword ? 'Saving...' : 'Update Password'}</span>
-                </button>
+                {!inviteResult && (
+                  <button
+                    type="button"
+                    onClick={handleSendInvite}
+                    disabled={inviteBusy}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5 shadow-sm shadow-blue-600/20 cursor-pointer"
+                  >
+                    {inviteBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                    <span>{inviteBusy ? 'Sending...' : 'Email the link'}</span>
+                  </button>
+                )}
               </ModalFooter>
-            </form>
+          </div>
         </Modal>
       )}
       {/* Diagnostic & Access Verification Modal */}

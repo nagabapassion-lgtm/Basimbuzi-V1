@@ -221,6 +221,25 @@ create table if not exists public.otp_codes (
 );
 
 -- ---------------------------------------------------------------------
+-- 10b. STAFF INVITE LINKS (self-service password setup, 2026-12-07)
+--      Only the SHA-256 hash of the single-use link token is stored; the
+--      staff member chooses their own password on the public /set-password
+--      page. Full definitions in migration-staff-invites.sql.
+-- ---------------------------------------------------------------------
+create table if not exists public.user_invites (
+  id          uuid primary key default gen_random_uuid(),
+  email       text        not null,
+  token_hash  text        not null,
+  role        text        not null default '',
+  invited_by  text        not null default '',
+  expires_at  timestamptz not null,
+  used_at     timestamptz,
+  created_at  timestamptz not null default now()
+);
+create unique index if not exists user_invites_token_hash_key on public.user_invites (token_hash);
+create index if not exists user_invites_email_idx on public.user_invites (email);
+
+-- ---------------------------------------------------------------------
 -- 11. STORAGE BUCKET for site images (logo, hero, news, merch photos)
 --     Public read; uploads happen only through the app's API functions.
 -- ---------------------------------------------------------------------
@@ -244,6 +263,7 @@ alter table public.audit_log           enable row level security;
 alter table public.site_content        enable row level security;
 alter table public.inquiries           enable row level security;
 alter table public.otp_codes           enable row level security;
+alter table public.user_invites        enable row level security;
 
 -- ---------------------------------------------------------------------
 -- 14. MERCH ORDER LIFECYCLE (Phase D) — full definitions in

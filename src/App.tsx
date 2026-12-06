@@ -25,6 +25,7 @@ import { ClubDocumentsView } from './views/ClubDocumentsView';
 import { SquadView } from './views/SquadView';
 import { ExecSummaryView } from './views/ExecSummaryView';
 import { PrivacyPage } from './views/public/PrivacyPage';
+import { SetPasswordPage } from './views/public/SetPasswordPage';
 
 import { Loader2 } from 'lucide-react';
 
@@ -100,6 +101,11 @@ const MainLayout: React.FC = () => {
     // collects personal data (DPPA 2019 information duty).
     if (typeof window !== 'undefined' && window.location.pathname.toLowerCase() === '/privacy') {
       return <PrivacyPage />;
+    }
+    // Standalone staff set-password page (/set-password?token=…) — the public
+    // half of the staff invite flow (staff choose their own passwords).
+    if (typeof window !== 'undefined' && window.location.pathname.toLowerCase() === '/set-password') {
+      return <SetPasswordPage />;
     }
     return (
       <>

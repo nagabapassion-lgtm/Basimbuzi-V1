@@ -569,5 +569,43 @@ export const publicSiteService = {
       return { ...res, unauthorized: true };
     }
     return res;
+  },
+
+  // --- guest (non-member) merch ordering --------------------------------------
+  // Stage updates are delivered ONLY by email (owner's privacy decision — no
+  // public order search/track endpoint exists).
+
+  async createGuestMerchOrder(payload: {
+    itemId: string;
+    size: string;
+    shirtName?: string;
+    shirtNumber?: string;
+    location: string;
+    notes?: string;
+    paymentReference?: string;
+    proofDataUrl?: string;
+    guestName: string;
+    guestEmail: string;
+    guestPhone: string;
+    consent: boolean;
+  }): Promise<{ success: boolean; data?: any; message?: string; error?: string }> {
+    return safeFetchMutation('/api/public/merch-orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  },
+
+  // --- staff invite: self-service password setup (public, token = auth) ------
+
+  async acceptStaffInvite(
+    token: string,
+    password: string
+  ): Promise<{ success: boolean; message?: string; error?: string }> {
+    return safeFetchMutation('/api/public/accept-invite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: token.trim(), password })
+    });
   }
 };

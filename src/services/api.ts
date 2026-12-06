@@ -1288,7 +1288,12 @@ class ApiClient {
       ...user,
       name: user.name.trim(),
       email: cleanEmail,
-      password: user.password && user.password.trim() ? user.password.trim() : 'Staff@2026',
+      // NO password is chosen here: the staff member sets their own via the
+      // emailed single-use link (only include one if a caller EXPLICITLY
+      // passes one — legacy path).
+      ...(user.password && String(user.password).trim()
+        ? { password: String(user.password).trim() }
+        : {}),
       permissions: resolvedPerms,
       createdAt: new Date().toISOString()
     };
@@ -1323,7 +1328,13 @@ class ApiClient {
     return {
       success: true,
       data: targetUser,
-      message: `Staff member "${targetUser.name}" successfully registered in the central database.`
+      // Pass through the server's invite payload (single-use set-password
+      // link + delivery status) so the Administrators UI can show the
+      // copyable link fallback when the invite email fails to arrive.
+      ...(res && res.invite ? { invite: res.invite } : {}),
+      message:
+        (res && res.message) ||
+        `Staff member "${targetUser.name}" successfully registered in the central database.`
     };
   }
 
@@ -1369,7 +1380,12 @@ class ApiClient {
         ...existingUser,
         ...updates,
         email: updates.email ? updates.email.trim().toLowerCase() : existingUser.email.trim().toLowerCase(),
-        password: updates.password !== undefined && updates.password.trim() !== '' ? updates.password.trim() : existingUser.password,
+        // Only touch the password when the caller EXPLICITLY provides one.
+        // Inheriting a stored/stale password here would silently reset the
+        // staff member's real password on every profile edit.
+        ...(updates.password !== undefined && String(updates.password).trim() !== ''
+          ? { password: String(updates.password).trim() }
+          : {}),
         permissions: updates.permissions || existingUser.permissions || getDefaultPermissions(updates.role || existingUser.role)
       };
     }
@@ -1422,6 +1438,43 @@ class ApiClient {
       success: true,
       data: updatedUser,
       message: `User details and permissions for "${updatedUser.name}" updated successfully.`
+    };
+  }
+
+  /**
+   * STAFF INVITE — emails a single-use set-password link to a staff member.
+   * The staff member chooses their own password on the public /set-password
+   * page; the club never sees it. The response carries the link as a
+   * copyable fallback in case the email lands in spam.
+   */
+  public async sendUserInvite(email: string, operatorEmail: string): Promise<BackendResponse<void>> {
+    const opEmail = operatorEmail || SYSTEM_OWNER_EMAIL;
+    const res = await safeFetchMutation('/api/users/invite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim().toLowerCase() })
+    });
+    if (!res || !res.success) {
+      return {
+        success: false,
+        error: (res && (res.error || res.message)) || 'Could not send the password link.'
+      };
+    }
+
+    this.appendLocalAudit({
+      id: String(Date.now()),
+      date: new Date().toISOString().split('T')[0],
+      time: new Date().toTimeString().split(' ')[0],
+      user: 'Owner',
+      userEmail: opEmail,
+      action: 'INVITE_SENT',
+      description: (res && res.message) || `Password setup link sent to ${email}`
+    });
+
+    return {
+      success: true,
+      data: (res && res.invite) || undefined,
+      message: (res && res.message) || 'Password link sent.'
     };
   }
 
@@ -1505,14 +1558,22 @@ class ApiClient {
 
   /**
    * Push all cached staff profiles to the central database (Supabase).
+   * Passwords are STRIPPED from the payload: profiles are synced, but a stale
+   * cached password must never silently reset a staff member's real one —
+   * passwords are set by the staff themselves via invite links now.
    */
   public async syncAllUsers(operatorEmail: string): Promise<BackendResponse<{ count: number }>> {
     const users = this.getStoredUsers();
+    const profiles = users.map(u => {
+      const { password, ...rest } = u as typeof u & { password?: string };
+      void password;
+      return rest;
+    });
 
     const res = await safeFetchMutation('/api/users', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ users })
+      body: JSON.stringify({ users: profiles })
     });
 
     if (res && res.success) {

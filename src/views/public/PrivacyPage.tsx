@@ -100,7 +100,7 @@ export const PrivacyPage: React.FC = () => {
             <li>Withdraw consent for optional communications at any time.</li>
           </ul>
           <p>
-            Email <span className="font-semibold">sc.basimbuzi@gmail.com</span> to exercise any of these rights —
+            Email <span className="font-semibold">sc.basimbuzi1925@gmail.com</span> to exercise any of these rights —
             we respond within 30 days.
           </p>
         </Section>

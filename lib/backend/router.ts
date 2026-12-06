@@ -1,7 +1,7 @@
 import type { HandlerCtx, HandlerResult } from './types';
 import type { Handler } from './vercel';
 import { check, login, sendOtp, verifyOtpHandler } from './handlers/auth';
-import { deleteUser, listUsers, patchUserStatus, setUserPassword, upsertUsers } from './handlers/users';
+import { deleteUser, listUsers, patchUserStatus, sendUserInvite, setUserPassword, upsertUsers } from './handlers/users';
 import { createTransaction, deleteTransaction, historicalTransactions, resendReceipt } from './handlers/transactions';
 import { addAudit, bootstrap, exportLedgerCsv, health, listAudit } from './handlers/misc';
 import { getSettingsHandler, saveSettingsHandler } from './handlers/settings';
@@ -23,8 +23,10 @@ import {
   meCancelOrder,
   meCreateOrder,
   meListMyOrders,
-  meUploadProof
+  meUploadProof,
+  publicCreateGuestOrder
 } from './handlers/merch';
+import { publicAcceptInvite } from './handlers/users';
 import { deleteDocument, documentFileUrl, listDocuments, uploadDocument } from './handlers/documents';
 import {
   addPlayerContract,
@@ -92,6 +94,8 @@ const routes: RouteDef[] = [
     }
   },
   { segments: ['users', 'password'], handle: setUserPassword },
+  { segments: ['users', 'invite'], handle: sendUserInvite },
+  { segments: ['public', 'accept-invite'], handle: publicAcceptInvite },
 
   // --- transactions / ledger ----------------------------------------------
   { segments: ['transactions'], handle: createTransaction },
@@ -130,6 +134,10 @@ const routes: RouteDef[] = [
   { segments: ['me', 'merch-orders'], handle: async ctx => (ctx.method === 'POST' ? meCreateOrder(ctx) : meListMyOrders(ctx)) },
   { segments: ['me', 'merch-orders', ':id', 'proof'], handle: meUploadProof },
   { segments: ['me', 'merch-orders', ':id', 'cancel'], handle: meCancelOrder },
+
+  // --- guest merch orders (public, no sign-in; stage updates go out by EMAIL —
+  // there is deliberately NO public order search/track endpoint) --------------
+  { segments: ['public', 'merch-orders'], handle: publicCreateGuestOrder },
 
   // --- merch admin (Phase D) -----------------------------------------------
   { segments: ['admin', 'merch', 'orders'], handle: adminListOrders },

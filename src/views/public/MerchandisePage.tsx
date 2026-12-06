@@ -64,6 +64,12 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
+  // Guest ordering: anyone can order without an account. The order reference
+  // (MER-…) is shown on screen and every status update is EMAILED to the guest —
+  // there is deliberately no public order search (privacy).
+  const [orderMode, setOrderMode] = useState<'guest' | 'member'>('guest');
+  const [guestForm, setGuestForm] = useState({ guestName: '', guestEmail: '', guestPhone: '' });
+
   // Order form
   const [orderForm, setOrderForm] = useState({ shirtName: '', shirtNumber: '', location: '', notes: '', paymentReference: '' });
   const [proofFile, setProofFile] = useState<File | null>(null);
@@ -107,6 +113,8 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
     setProofFile(null);
     setProofPreview('');
     setConsent(false);
+    setGuestForm({ guestName: '', guestEmail: '', guestPhone: '' });
+    setOrderMode('guest');
     resetAuth();
   };
 
@@ -125,7 +133,7 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
       setLoginStep('code');
       setAuthNotice(res.message || `A 6-digit sign-in code has been sent to ${clean}.`);
     } else {
-      setAuthError(res.error || 'Could not send the sign-in code. Only registered members with an email on file can order.');
+      setAuthError(res.error || 'Could not send the sign-in code. Not a member? Use the "Order as guest" option instead.');
     }
   };
 
@@ -170,8 +178,66 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
   };
 
   const submitOrder = async () => {
-    if (!session?.token || !orderItem) return;
+    if (!orderItem) return;
     setOrderError(null);
+
+    if (orderMode === 'guest') {
+      // GUEST PATH — no sign-in; name/email/phone are how the club reaches them.
+      if (guestForm.guestName.trim().length < 2) {
+        setOrderError('Enter your full name (as it should appear on the order).');
+        return;
+      }
+      if (!guestForm.guestEmail.trim() || !guestForm.guestEmail.includes('@')) {
+        setOrderError('Enter your email address — the confirmation and every status update are emailed there.');
+        return;
+      }
+      if (guestForm.guestPhone.replace(/\D/g, '').length < 9) {
+        setOrderError('Enter a valid phone number (at least 9 digits) — delivery is arranged on it.');
+        return;
+      }
+      if (!orderForm.location.trim() || orderForm.location.trim().length < 3) {
+        setOrderError('Enter the location where you will receive the kit (area / campus / town).');
+        return;
+      }
+      if (orderForm.shirtNumber && !/^\d{1,2}$/.test(orderForm.shirtNumber.trim())) {
+        setOrderError('Shirt number must be a whole number between 1 and 99 (or leave it blank).');
+        return;
+      }
+      if (!consent) {
+        setOrderError('Please agree to the Privacy Notice to place your order.');
+        return;
+      }
+      setOrderBusy(true);
+      try {
+        const proofDataUrl = proofFile ? await readFileAsDataUrl(proofFile) : undefined;
+        const res = await publicSiteService.createGuestMerchOrder({
+          itemId: orderItem.id,
+          size: selectedSizes[orderItem.id] || (orderItem.sizes && orderItem.sizes[0]) || 'M',
+          shirtName: orderForm.shirtName.trim(),
+          shirtNumber: orderForm.shirtNumber.trim(),
+          location: orderForm.location.trim(),
+          notes: orderForm.notes.trim(),
+          paymentReference: orderForm.paymentReference.trim(),
+          proofDataUrl,
+          guestName: guestForm.guestName.trim(),
+          guestEmail: guestForm.guestEmail.trim(),
+          guestPhone: guestForm.guestPhone.trim(),
+          consent
+        });
+        if (res.success && res.data) {
+          setSuccessOrder({ id: res.data.id, withProof: Boolean(res.data.hasProof) });
+        } else {
+          setOrderError(res.error || 'Could not place the order. Try again or contact the club.');
+        }
+      } catch (err: any) {
+        setOrderError(err?.message || 'Could not read the payment proof file.');
+      }
+      setOrderBusy(false);
+      return;
+    }
+
+    // MEMBER PATH — signed-in order tied to the member record.
+    if (!session?.token) return;
     if (!orderForm.location.trim() || orderForm.location.trim().length < 3) {
       setOrderError('Enter the location where you will receive the kit (area / campus / town).');
       return;
@@ -262,7 +328,7 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
               Supporter Kit &amp; Merchandise
             </h1>
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 mt-2 max-w-2xl">
-              Pay by Mobile Money or bank, upload your payment confirmation, and the treasurer verifies it — your kit is prepared and delivered once payment is confirmed. Track every order below.
+              Pay by Mobile Money or bank, upload your payment confirmation, and the treasurer verifies it — your kit is prepared and delivered once payment is confirmed. Members and non-members (guests) can both order, and every order update is emailed to the buyer.
             </p>
           </div>
         </div>
@@ -362,10 +428,10 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
           <h2 className="text-base font-bold text-slate-950 dark:text-white">How ordering works</h2>
           <ol className="space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
             {[
-              'Sign in with your registered member email (we send you a 6-digit code).',
-              'Pick your kit, size and shirt printing (name + number), and where you will receive it.',
+              'Pick your kit, size and shirt printing (name + number), and where you will receive it — as a guest (no account) or after signing in as a member.',
+              'Enter your name, email and phone so the club can reach you — guests get an order reference on screen and every update is emailed.',
               `Pay the exact amount to the club account${merchPaymentInfo ? ' (details beside this card)' : ' shown by the club'}.`,
-              'Upload the payment confirmation screenshot with your order.',
+              'Upload the payment confirmation screenshot with your order — guests who order first can send it to the club afterwards (reply to the confirmation email).',
               'The treasurer verifies your payment and an official receipt is emailed to you.',
               'Procurement prepares your kit and confirms delivery — the order ends when it reaches you.'
             ].map((step, idx) => (
@@ -496,16 +562,46 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
                     <p className="text-xs text-emerald-800/90 dark:text-emerald-300/90">
                       {successOrder.withProof
                         ? 'Your payment proof is in — the treasurer will verify it and you will receive an email (plus your official receipt) once approved.'
-                        : 'Now pay to the club account and upload your payment screenshot in "My orders" below, so the treasurer can verify it.'}
+                        : orderMode === 'guest' && !session
+                          ? 'Now pay to the club account, then send your payment screenshot or transaction ID to the club — just reply to your confirmation email. You will get an email at every step.'
+                          : 'Now pay to the club account and upload your payment screenshot in "My orders" below, so the treasurer can verify it.'}
                     </p>
                   </div>
+                </div>
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">YOUR ORDER REFERENCE — keep it</div>
+                  <div className="font-mono text-lg font-extrabold tracking-wide text-slate-950 dark:text-white">{successOrder.id}</div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    We will email you at every stage of this order — no account needed. Quote this reference whenever you contact the club about it.
+                  </p>
                 </div>
                 <button type="button" onClick={closeOrderFlow} className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-bold cursor-pointer">
                   Done
                 </button>
               </div>
-            ) : !session ? (
-              /* SIGN-IN STEP */
+            ) : (
+              <>
+                {/* WHO IS ORDERING — guest (default) or member sign-in */}
+                {!successOrder && (
+                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => { setOrderMode('guest'); setOrderError(null); }}
+                      className={`py-2 rounded-lg transition-colors cursor-pointer ${orderMode === 'guest' ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
+                    >
+                      Order as guest
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setOrderMode('member'); setOrderError(null); }}
+                      className={`py-2 rounded-lg transition-colors cursor-pointer ${orderMode === 'member' ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
+                    >
+                      I&apos;m a member
+                    </button>
+                  </div>
+                )}
+                {orderMode === 'member' && !session ? (
+              /* MEMBER SIGN-IN STEP */
               <div className="space-y-4">
                 {loginStep === 'email' ? (
                   <form onSubmit={handleRequestCode} className="space-y-4">
@@ -554,8 +650,51 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
                 )}
               </div>
             ) : (
-              /* ORDER FORM STEP */
+              /* ORDER FORM STEP (guest contact block shown first in guest mode) */
               <div className="space-y-4">
+                {orderMode === 'guest' && (
+                  <div className="p-4 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900 space-y-3">
+                    <div className="text-[11px] font-bold text-blue-800 dark:text-blue-300">YOUR CONTACT DETAILS (no account needed)</div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Full name *</label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={guestForm.guestName}
+                        onChange={e => setGuestForm({ ...guestForm, guestName: e.target.value })}
+                        placeholder="e.g. Brian Ssemakula"
+                        className="w-full px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Email *</label>
+                        <input
+                          type="email"
+                          value={guestForm.guestEmail}
+                          onChange={e => setGuestForm({ ...guestForm, guestEmail: e.target.value })}
+                          placeholder="you@example.com"
+                          className="w-full px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Phone (WhatsApp) *</label>
+                        <input
+                          type="tel"
+                          inputMode="tel"
+                          value={guestForm.guestPhone}
+                          onChange={e => setGuestForm({ ...guestForm, guestPhone: e.target.value })}
+                          placeholder="e.g. 0771 234 567"
+                          className="w-full px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      The club will email you at every stage of this order. Keep your order reference — you will need it if you contact the club about the order.
+                    </p>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Shirt name (printing)</label>
@@ -650,9 +789,11 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
                 {orderError && <div className="text-xs font-semibold text-red-600 dark:text-red-400">{orderError}</div>}
               </div>
             )}
+              </>
+            )}
           </ModalBody>
 
-          {!successOrder && session && (
+          {!successOrder && (orderMode === 'guest' || session) && (
             <ModalFooter>
               <button
                 type="button"

@@ -1,73 +1,48 @@
-DEPLOY NOTES — SC Basimbuzi V1: Brevo email + Apps Script cleanup (2026-12-05)
-=============================================================================
+SC BASIMBUZI — PRIVACY + STAFF SELF-SET PASSWORDS (2026-12-07)
 
-WHAT THIS ZIP IS
-A cumulative update: everything from the earlier basimbuzi-full-update.zip
-(login fix, importer, docs) PLUS the new Brevo email integration PLUS the
-removal of all leftover Google Apps Script code. Extracting this ONE zip into
-the repo root brings your clone fully up to date.
+WHAT IS IN THIS ZIP
+1. Guest merch ordering (anyone can order without an account) — BUT with the
+   public order search/tracking page REMOVED, per your privacy decision.
+   Guests are notified BY EMAIL at every stage of their order instead.
+2. The double-email explanation + the one-line guard (a staff member who
+   orders with their own inbox now gets ONE email, not two).
+3. Staff self-set passwords: you add a staff member with name, email and
+   role ONLY — the system emails them a private, single-use link (valid
+   72 hours) and they choose their own password. You never set or see one.
+   The old "show/copy password" column is gone too.
 
-HOW TO SHIP (same routine as always, with one extra step)
-1. Extract this zip into your local repo folder (the GitHub Desktop clone).
-   Overwrite when asked.
-2. EXTRA STEP — delete these two legacy files (extraction cannot delete):
-      src\views\SetupGuideView.tsx
-      src\data\gasBackendCode.ts
-   (src\data will then be empty — you can delete that folder too; git does
-   not track empty folders, so deleting just the file is also fine.)
-   Why: Vercel rebuilds the frontend in the cloud. If these files survive,
-   the old Apps Script code ships to users again.
-3. GitHub Desktop: ALL new/changed files should appear. Commit them all in
-   one commit, e.g. "Brevo email integration + Apps Script cleanup", push.
-4. Vercel deploys automatically.
+HOW TO DEPLOY (GitHub Desktop + Supabase, 5 minutes)
+STEP 1 — Supabase SQL Editor → New query → open supabase/migration-staff-invites.sql
+         (inside this zip / after extracting, in the repo root) → copy ALL → Run.
+         It creates ONE new table (user_invites). Safe to re-run. Nothing else changes.
+STEP 2 — Extract THIS ZIP into your repository folder (same folder as AGENTS.md).
+         Overwrite files when asked. (SetPasswordPage.tsx and invite-logic.ts are new files.)
+STEP 3 — Commit (e.g. "Guest ordering email-only, staff self-set passwords") and Push.
+STEP 4 — Vercel deploys automatically (~1-2 min). No new env vars.
 
-BEFORE YOU VERIFY — Vercel environment variables (Phase B of BREVO-PLAN.md)
-Vercel dashboard → your project → Settings → Environment Variables, add the
-three below and tick PRODUCTION ONLY (leave Preview/Development unchecked):
+DO NOT use the older basimbuzi-guest-ordering-track.zip — it is superseded
+(this zip contains everything it had, minus the tracking page you rejected).
 
-   BREVO_API_KEY        = (the xkeysib-... key you generated in Brevo)
-   BREVO_SENDER_EMAIL   = sc.basimbuzi@gmail.com
-   BREVO_SENDER_NAME    = SC Basimbuzi
+TEST (5 minutes)
+1. Open /api/health → status ok.
+2. Administrators tab → Add New Staff Member → name + email + role → save.
+   You should see "Invitation email sent" and a copyable setup link.
+   Open the email as that staff member → set a password → sign in with it.
+3. Administrators tab → any row → "Password link" button → sends a fresh link
+   (use this when someone forgets their password).
+4. Public merch page → order as a GUEST (name/email/phone) → you get the
+   MER reference box → the buyer's email receives the confirmation →
+   verify/approve it in Merchandise Orders → the buyer gets an email at
+   EVERY stage. Note: there is NO tracking page any more (by design).
+5. If you order with the OWNER's own email, you get ONE email (not two).
 
-If you already added them (Phase B): nothing to do.
-If you push WITHOUT them: the deploy is safe — the app falls back to today's
-behaviour (sign-in codes shown on screen, no emails sent). That mode is also
-the emergency rollback: delete BREVO_API_KEY in Vercel → Redeploy.
+EMAIL DUPE — WHAT CAUSED IT (for your notes)
+The order confirmation AND the staff alert were BOTH addressed to you when
+you ordered with the owner inbox — two different emails, one inbox. The
+staff alert now skips the buyer's email address automatically. The email
+system itself was verified correct (Gmail relay primary, Brevo only on
+failure).
 
-HOW TO VERIFY AFTER DEPLOY (Phase D of BREVO-PLAN.md)
-1. Open https://basimbuziv1.vercel.app/api/health — the checks now include
-   "brevo": "configured".
-2. Log out, choose email-code sign-in for nagabapassion@gmail.com. The code
-   arrives by EMAIL now (nothing on screen). First-ever delivery may land in
-   Spam — open it, click "Not spam", and add the sender to contacts. Do this
-   once in each of the 4 staff inboxes.
-3. Generate a small test receipt (payer "Email Test", UGX 1,000, your email
-   in the Email field). The formatted receipt email arrives; the ledger shows
-   the email status SENT. Then delete the test receipt.
-4. Try the "Resend email" button on a receipt — it sends for real now.
-5. Settings: the "Apps Script Backend" tab is gone (by design).
-
-WHAT CHANGED IN THE CODE (details in AGENTS.md session log + BREVO-PLAN.md)
-- NEW  lib/backend/email.ts — Brevo API v3 client + email templates
-- EDIT lib/backend/env.ts, handlers/auth.ts, handlers/me.ts,
-       handlers/misc.ts, handlers/settings.ts, handlers/transactions.ts,
-       lib/backend/router.ts, lib/backend/CONTRACT.md, server.ts
-- REBUILT api/router.js + api/router.js.map (the deployed function!)
-- EDIT src/App.tsx, types.ts, vite-env.d.ts, components/Sidebar.tsx +
-  Header.tsx, context/AppContext.tsx, services/api.ts,
-  views/UserManagementView.tsx + TransactionsView.tsx,
-  hooks/usePaymentHistory.ts, utils/security.ts
-- DELETED from the repo: src/views/SetupGuideView.tsx,
-  src/data/gasBackendCode.ts (you delete them locally — step 2 above)
-- EDIT tests/router.test.ts, tests/critical-logic.test.ts, .env.example,
-  AGENTS.md
-- NEW  scripts/test-generated-router.js (bundle smoke test, 9/9)
-- Still included from the earlier update: lib/backend/db.ts,
-  scripts/import-to-supabase.mjs, CLAUDE.md, FIX-LOGIN-POISONING.md,
-  EXPENSES-EXPLAINED.md, data/reconciliation.json
-
-LOCAL PRE-FLIGHT (already done before this zip was made)
-- npx tsc --noEmit: clean
-- npm test: 31/31 passed
-- node scripts/test-generated-router.js: 9/9 passed
-- zero Google Apps Script references left in code; Brevo present in bundle
+PHISHING / SEARCH CONSOLE — deferred by you. PHISHING-REVIEW-GUIDE.md is in
+the repo when you are ready (Transparency Report check → Search Console
+verify → Request Review).

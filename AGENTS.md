@@ -43,7 +43,9 @@ function. `vercel.json` rewrites `/api/(.*)` → `/api/router?_route=$1`.
 
 **Database tables (schema public):** `settings`, `app_users`, `members`,
 `transactions`, `audit_log`, `otp_codes`, `receipt_counters`,
-`member_submissions`, `site_content`, `inquiries` + **Phase D (2026-12-05 e):**
+`member_submissions`, `site_content`, `inquiries`, `user_invites` (staff
+invite links, 2026-12-07 h — apply `supabase/migration-staff-invites.sql`) +
+**Phase D (2026-12-05 e):**
 `merch_orders`, `merch_events`, `club_documents`, `players`,
 `player_contracts`, `matches`, `match_selections`, `match_stats`, `injuries`;
 private storage buckets `payment-proofs` + `club-documents`. Apply
@@ -134,6 +136,13 @@ Brevo standby, automatic failover — staff fallback: password login) →
 `POST /api/auth/verify-otp`. Member portal codes:
 `POST /api/me/send-code` / `POST /api/me/verify-code` (members have NO
 password fallback — if the email fails they are asked to retry).
+**Staff passwords are self-set (2026-12-07 h):** adding a staff member takes
+name/email/role only and emails a single-use 72 h link → public
+`/set-password` → `POST /api/public/accept-invite` sets their OWN password
+(tokens stored hashed in `user_invites`; `POST /api/users/invite` re-sends).
+Guest merch ordering (2026-12-07 h): anyone can order at /merchandise without
+an account; the MER reference is shown once and EVERY stage change is emailed
+to the buyer — there is deliberately NO public order-search endpoint.
 Receipt emails: created with an email address → sent automatically;
 `POST /api/transactions/:receiptNumber/resend` re-sends. Every attempt is
 logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
@@ -198,6 +207,60 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 ```
 
 ## 7. Session Log
+
+### 2026-12-07 (h) — Guest ordering WITHOUT order search (privacy) + staff self-set passwords
+- Did: SYNCED to the owner's GitHub state first (17 new commits since the last
+  zip: PrivacyPage, the reusable Modal + scroll lock from (f) applied as
+  commit 22cd152, the local assistant's simplification passes — glass login,
+  simplified dashboard/ledger/receipt-entry/members — and React type fixes;
+  their AGENTS.md entries preserved below). Then:
+  (1) GUEST ORDERING re-applied from the un-used 2026-12-06 (g) zip, with the
+  PUBLIC ORDER SEARCH REMOVED per the owner's privacy call (a reference +
+  contact lookup would let anyone fish for other people's orders). Kept:
+  `POST /api/public/merch-orders` (name/email/phone + item/size/print/
+  location/optional proof/consent; member_id='GUEST'; 5-open-orders cap per
+  contact), GUEST chip in MerchOrdersView, and EMAIL NOTIFICATION AT EVERY
+  STAGE (placed / proof received / approved+SB receipt / rejected-with-reason /
+  ready / delivered) — guests are told to keep the MER reference and reply to
+  the confirmation email if they need to send a late payment proof. Removed:
+  the public /track page + `GET /api/public/merch-orders/:id` +
+  `POST …/:id/proof` + `POST …/:id/cancel` endpoints, verifyOrderContact +
+  its tests, track links in emails, "Track my order" UI everywhere.
+  (2) EMAIL DUPE (owner asked to understand, then leave it): cause = a staff
+  member ordering with their OWN inbox received TWO emails because the buyer
+  confirmation AND the staff alert both targeted the same address. The (g)
+  one-line guard (notifyStaffRoles excludeEmails) ships in this zip — the
+  dispatcher itself was verified clean (primary → fallback only on error).
+  (3) STAFF INVITES (owner: "I can't be setting their passwords"): NEW table
+  `user_invites` (`supabase/migration-staff-invites.sql`, idempotent, also
+  merged into schema.sql) storing only SHA-256 token hashes. NEW endpoints
+  `POST /api/users/invite` (staff-gated; emails a single-use 72 h link) and
+  `POST /api/public/accept-invite` (token IS the authorization; atomic
+  used-marking; sets the real password via the service-key auth admin API).
+  Adding a staff member now takes name/email/role ONLY and auto-emails the
+  invite (link also returned as a copyable fallback). NEW public
+  /set-password page (SetPasswordPage.tsx) + crest-branded
+  sendStaffInviteEmail. UserManagementView: password column replaced by a
+  "Password link" action, add/edit password fields removed, the plaintext
+  show/copy-password UI is GONE, syncAllUsers strips stale cached passwords
+  (could silently reset real ones). api.addUser no longer injects the
+  'Staff@2026' default. Audit actions INVITE_SENT / PASSWORD_SET added.
+- Why: owner's 2026-12-07 message — guest ordering must not leak privacy
+  (no order search; email notifications only), understand-then-drop the
+  double email, staff must set their own passwords, phishing/Search-Console
+  review deferred (PHISHING-REVIEW-GUIDE.md already in their hands).
+- Verified: `npx tsc --noEmit` clean; `npm test` **67/67** (56 base + 7
+  guest validation + 6 new invite-logic tests − 2 removed track tests);
+  `npm run build` OK, api/router.js 314.2 kb; `scripts/test-generated-router.js`
+  **9/9**; bundle probes: invite email + accept-invite + guest order route
+  present, zero /track dead code, excludeEmails guard present.
+- Deploy: zip `basimbuzi-privacy-and-staff-invites.zip` → extract into the
+  GitHub Desktop clone → **run `supabase/migration-staff-invites.sql` in the
+  Supabase SQL Editor FIRST** (one new table; nothing else touched) → commit
+  → push. No new env vars.
+- Next: owner adds the next staff member in the Administrators tab to see the
+  invite flow live; custom-domain decision still open; rotate Supabase
+  service key + SESSION_SECRET (standing item); PDPO registration (legal).
 
 ### 2026-12-06 — Restored glass login panel
 - Did: restored the login form's card-sized layout as a translucent, blurred

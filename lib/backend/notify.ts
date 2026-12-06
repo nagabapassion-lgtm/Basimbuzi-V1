@@ -3,6 +3,11 @@
  * the given roles (e.g. treasurer alerts on new merch orders). Uses the same
  * dual-provider dispatcher as receipt/OTP email. A failure on one recipient
  * never blocks the rest nor the primary operation.
+ *
+ * `excludeEmails` suppresses inboxes that ALREADY receive the same event's
+ * member-facing email — previously a staff member who ordered with their own
+ * email got the member confirmation AND the staff alert ("the order email
+ * comes twice"). The member email is the one kept for such inboxes.
  */
 import { getDb } from './db';
 import { sendViaAnyProvider } from './email';
@@ -21,9 +26,15 @@ export const notifyStaffRoles = async (
   roles: string[],
   subject: string,
   html: string,
-  text: string
+  text: string,
+  excludeEmails: string[] = []
 ): Promise<NotifyResult> => {
   const result: NotifyResult = { recipients: 0, sent: 0, failed: 0, errors: [] };
+  const excluded = new Set(
+    (excludeEmails || [])
+      .map(e => String(e || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
   try {
     const { data, error } = await getDb()
       .from('app_users')
@@ -37,7 +48,7 @@ export const notifyStaffRoles = async (
     const seen = new Set<string>();
     for (const row of data || []) {
       const email = String(row?.email || '').trim().toLowerCase();
-      if (!email || !isPlausibleEmail(email) || seen.has(email)) continue;
+      if (!email || !isPlausibleEmail(email) || seen.has(email) || excluded.has(email)) continue;
       seen.add(email);
       result.recipients += 1;
       try {

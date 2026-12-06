@@ -31,9 +31,15 @@ import {
   canTransition,
   computeMerchAnalytics,
   describeOrderItem,
+  GUEST_MAX_OPEN_ORDERS_PER_CONTACT,
+  GUEST_MEMBER_ID,
   memberCanCancelFrom,
+  normalizePhoneDigits,
   parseProofDataUrl,
   targetStatusForAction,
+  validateGuestEmail,
+  validateGuestName,
+  validateGuestPhone,
   validateLocation,
   validateShirtName,
   validateShirtNumber,
@@ -190,11 +196,14 @@ const sendStatusEmail = async (
         alertIntro || 'Merch order status update',
         payload
       );
+      // The buyer's inbox already receives the member email for this event —
+      // skip it in the staff alert so nobody gets the same order twice.
       const notify = await notifyStaffRoles(
         alertRoles,
         `SC Basimbuzi order ${order.id} — ${describeOrderItem(payload)}`,
         alert.html,
-        alert.text
+        alert.text,
+        email ? [email] : []
       );
       if (notify.failed > 0) {
         await logAudit({
@@ -209,6 +218,26 @@ const sendStatusEmail = async (
   } catch (err) {
     console.error('sendStatusEmail failed:', err instanceof Error ? err.message : err);
   }
+};
+
+/** Loads a CMS merch item for ordering; shared by member + guest create. */
+const loadOrderableItem = async (
+  itemId: string,
+  size: string
+): Promise<{ status: 'ok'; item: any; priceUgx: number } | { status: 'error'; error: string; code: number }> => {
+  if (!itemId) return { status: 'error', error: 'Select an item to order.', code: 400 };
+  if (!size) return { status: 'error', error: 'Select a size.', code: 400 };
+  const { data: siteRow } = await getDb().from('site_content').select('content').eq('id', 1).maybeSingle();
+  const site = siteRow?.content && typeof siteRow.content === 'object' ? siteRow.content : {};
+  const items: any[] = Array.isArray(site.merch) ? site.merch : [];
+  const item = items.find((m: any) => String(m?.id || '') === itemId);
+  if (!item) return { status: 'error', error: 'That item is no longer available.', code: 400 };
+  if (item.inStock === false) return { status: 'error', error: 'That item is currently out of stock.', code: 400 };
+  const sizes: string[] = Array.isArray(item.sizes) && item.sizes.length > 0 ? item.sizes : ['S', 'M', 'L', 'XL'];
+  if (!sizes.includes(size)) return { status: 'error', error: 'Select a valid size for this item.', code: 400 };
+  const priceUgx = Math.max(0, Number(item.priceUgx) || 0);
+  if (priceUgx <= 0) return { status: 'error', error: 'This item has no price configured yet. Please contact the club.', code: 400 };
+  return { status: 'ok', item, priceUgx };
 };
 
 const canSeeMerch = (user: StaffUser): boolean =>
@@ -343,7 +372,7 @@ export const meCreateOrder = async (ctx: HandlerCtx): Promise<HandlerResult> => 
       description: `Member ${record.name} placed merch order ${orderId}: ${describeOrderItem(insertRow)} — UGX ${priceUgx.toLocaleString()} (${status}).`
     });
 
-    await sendStatusEmail(status === 'PAYMENT_SUBMITTED' ? 'placed' : 'placed', insertRow, ['TREASURER', 'OWNER'], `New merch order placed${proofPath ? ' with payment proof' : ' — proof pending'}`);
+    await sendStatusEmail('placed', insertRow, ['TREASURER', 'OWNER'], `New merch order placed${proofPath ? ' with payment proof' : ' — proof pending'}`);
 
     return ok({
       success: true,
@@ -503,6 +532,148 @@ export const meCancelOrder = async (ctx: HandlerCtx): Promise<HandlerResult> => 
       description: `Merch order ${orderId} cancelled by member.`
     });
     return ok({ success: true, data: mapOrderRow(updated), message: 'Order cancelled.' });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// GUEST (NON-MEMBER) ORDERING — public, no sign-in
+//
+// Anyone can order WITHOUT an account. The guest supplies name, email and
+// phone; the MER-… reference is issued on screen and every later stage change
+// (proof received, verified, ready, delivered, rejected) is EMAILED to the
+// guest — there is deliberately NO public order search/tracking page (owner's
+// privacy decision: a lookup keyed on reference + contact would let anyone
+// fish for other people's orders). Guests are capped per contact to blunt
+// spam. All transitions follow the exact same lifecycle, events, audits and
+// emails as member orders.
+// ---------------------------------------------------------------------------
+
+const OPEN_ORDER_STATUSES = ['PLACED', 'PAYMENT_SUBMITTED', 'PAYMENT_APPROVED', 'READY'];
+
+const countOpenGuestOrdersFor = async (email: string, phone: string): Promise<number> => {
+  const emailNorm = String(email || '').trim().toLowerCase();
+  const phoneDigits = normalizePhoneDigits(phone);
+  const { data, error } = await getDb()
+    .from('merch_orders')
+    .select('member_email, member_phone')
+    .eq('member_id', GUEST_MEMBER_ID)
+    .in('status', OPEN_ORDER_STATUSES)
+    .limit(500);
+  if (error) throw new Error(error.message);
+  let count = 0;
+  for (const row of data || []) {
+    if (emailNorm && String(row.member_email || '').trim().toLowerCase() === emailNorm) count += 1;
+    else if (phoneDigits) {
+      const rowDigits = normalizePhoneDigits(row.member_phone);
+      if (rowDigits && rowDigits.slice(-9) === phoneDigits.slice(-9)) count += 1;
+    }
+  }
+  return count;
+};
+
+// POST /api/public/merch-orders {itemId, size, shirtName, shirtNumber, location, notes,
+//                                paymentReference, proofDataUrl, guestName, guestEmail, guestPhone, consent}
+export const publicCreateGuestOrder = async (ctx: HandlerCtx): Promise<HandlerResult> => {
+  try {
+    const body = ctx.body || {};
+    if (body.consent !== true && body.consent !== 'true' && body.consent !== 'on') {
+      return fail(400, { success: false, error: 'Please agree to the Privacy Notice to place your order.' });
+    }
+
+    const name = validateGuestName(body.guestName);
+    if (name.status === 'error') return fail(400, { success: false, error: name.error });
+    const email = validateGuestEmail(body.guestEmail);
+    if (email.status === 'error') return fail(400, { success: false, error: email.error });
+    const phone = validateGuestPhone(body.guestPhone);
+    if (phone.status === 'error') return fail(400, { success: false, error: phone.error });
+
+    const itemId = String(body.itemId || '').trim();
+    const size = String(body.size || '').trim().slice(0, 12);
+    const loaded = await loadOrderableItem(itemId, size);
+    if (loaded.status === 'error') return fail(loaded.code, { success: false, error: loaded.error });
+
+    const shirtName = validateShirtName(body.shirtName);
+    if (shirtName.status === 'error') return fail(400, { success: false, error: shirtName.error });
+    const shirtNumber = validateShirtNumber(body.shirtNumber);
+    if (shirtNumber.status === 'error') return fail(400, { success: false, error: shirtNumber.error });
+    const location = validateLocation(body.location);
+    if (location.status === 'error') return fail(400, { success: false, error: location.error });
+    const notes = String(body.notes || '').trim().slice(0, 300);
+    const paymentReference = String(body.paymentReference || '').trim().slice(0, 80);
+
+    // Optional payment proof uploaded together with the order.
+    const proof = body.proofDataUrl ? parseProofDataUrl(body.proofDataUrl) : { status: 'none' as const };
+    if (proof.status === 'error') {
+      return fail(400, { success: false, error: proof.error });
+    }
+
+    // Spam guard: cap open orders per email/phone contact.
+    const openCount = await countOpenGuestOrdersFor(email.value, phone.value);
+    if (openCount >= GUEST_MAX_OPEN_ORDERS_PER_CONTACT) {
+      return fail(429, {
+        success: false,
+        error: `This email/phone already has ${GUEST_MAX_OPEN_ORDERS_PER_CONTACT} open orders. Please wait for them to be delivered or contact the club.`
+      });
+    }
+
+    const year = nowDateStr().slice(0, 4);
+    const orderId = await nextReceiptNumber(`MER-${year}`);
+
+    let proofPath = '';
+    let proofAt: string | null = null;
+    if (proof.status === 'ok') {
+      const upload = await uploadPrivateFile(BUCKET_PROOFS, `orders/${orderId}`, body.proofDataUrl);
+      if (!upload.ok) return fail(400, { success: false, error: upload.error });
+      proofPath = upload.path!;
+      proofAt = new Date().toISOString();
+    }
+
+    const nowIso = new Date().toISOString();
+    const status: MerchOrderStatus = proofPath ? 'PAYMENT_SUBMITTED' : 'PLACED';
+    const insertRow = {
+      id: orderId,
+      member_id: GUEST_MEMBER_ID,
+      member_name: name.value,
+      member_email: email.value,
+      member_phone: phone.value,
+      item_id: itemId,
+      item_name: String(loaded.item.name || 'Club item').slice(0, 100),
+      size,
+      shirt_name: shirtName.value,
+      shirt_number: shirtNumber.value,
+      price_ugx: loaded.priceUgx,
+      status,
+      payment_reference: paymentReference,
+      location: location.value,
+      notes,
+      proof_path: proofPath,
+      proof_uploaded_at: proofAt,
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+    const { error: insErr } = await getDb().from('merch_orders').insert(insertRow);
+    if (insErr) throw new Error(insErr.message);
+
+    await recordEvent(orderId, `guest:${email.value}`, '', status, proofPath ? 'Guest order placed with payment proof' : 'Guest order placed (proof pending)');
+    await logAudit({
+      user: name.value,
+      userEmail: email.value,
+      action: 'MERCH_ORDER_PLACED',
+      receiptNumber: orderId,
+      description: `Guest ${name.value} (${phone.value}) placed merch order ${orderId}: ${describeOrderItem(insertRow)} — UGX ${loaded.priceUgx.toLocaleString()} (${status}).`
+    });
+
+    await sendStatusEmail('placed', insertRow, ['TREASURER', 'OWNER'], `New guest merch order placed${proofPath ? ' with payment proof' : ' — proof pending'}`);
+
+    return ok({
+      success: true,
+      data: mapOrderRow(insertRow),
+      message: proofPath
+        ? `Order ${orderId} placed. Your payment proof will be verified by the treasurer.`
+        : `Order ${orderId} placed. Pay to the club account, then send your payment screenshot or transaction ID to the club (reply to your confirmation email) so it can be attached to ${orderId}.`
+    });
   } catch (err) {
     return errorResult(err);
   }
