@@ -199,6 +199,22 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-06 — Simplified dashboard header, actions, KPI cards, and chart
+- Did: updated `src/views/DashboardView.tsx` to remove the ledger subtitle;
+  simplify receipt/expense action labels; rename Net Treasury Balance to Net
+  Balance; remove KPI badges, extra descriptions, and UGX suffixes; and leave
+  the cash-flow graph without its heading, legend, description, or Reports
+  button. Simplified the now-unneeded daily KPI calculations. No database or
+  backend changes.
+- Why: owner requested a cleaner dashboard with only key amounts and the
+  chart.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 56/56;
+  `git diff --check` passed. Port 3000 was already occupied, but the existing
+  Vite server served the edited dashboard module and the admin login opened in
+  the browser. The authenticated dashboard was not visually confirmed.
+- Deploy: no push or deploy. Local frontend changes only.
+- Next: review the dashboard locally after signing in; push only when approved.
+
 ### 2026-12-06 — Added missing React typings and resolved TS diagnostics
 - Did: added `@types/react` / `@types/react-dom` to `package.json` and `bun.lock`;
   explicitly typed motion variants in DashboardView and GenerateReceiptView;
