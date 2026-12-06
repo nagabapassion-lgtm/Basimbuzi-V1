@@ -22,7 +22,6 @@ import {
   normalizeMemberHouse,
   normalizeMemberSchool,
   NTARE_SCHOOL,
-  parseTreasuryMembersCsv,
   resolveMemberExpectedTarget,
   resolveSchoolFormState,
   SCHOOL_PRESET_OPTIONS
@@ -36,8 +35,6 @@ import {
   Copy,
   Download,
   Edit3,
-  FileSpreadsheet,
-  GitMerge,
   GraduationCap,
   Link2,
   Loader2,
@@ -45,11 +42,9 @@ import {
   MapPin,
   MessageCircle,
   Phone,
-  Plus,
   RefreshCw,
   Search,
   ShieldCheck,
-  Upload,
   UserCheck,
   UserPlus,
   Users,
@@ -74,24 +69,12 @@ export const MembersView: React.FC = () => {
   const [duesFilter, setDuesFilter] = useState<'ALL' | DuesStatus>('ALL');
   const [page, setPage] = useState(1);
 
-  // Selection for Merge Duplicates
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [showMergeModal, setShowMergeModal] = useState(false);
-  const [primaryMergeId, setPrimaryMergeId] = useState('');
-  const [merging, setMerging] = useState(false);
-
   // Add / Edit Member Modal
   const [editingMember, setEditingMember] = useState<Partial<Member> | null>(null);
   const [schoolChoice, setSchoolChoice] = useState<'' | MemberSchoolPreset>('');
   const [otherSchool, setOtherSchool] = useState('');
   const [savingMember, setSavingMember] = useState(false);
   const [memberFormError, setMemberFormError] = useState<string | null>(null);
-
-  // CSV Upload / Preview Modal
-  const [showImportModal, setShowImportModal] = useState(false);
-  const [csvRawText, setCsvRawText] = useState('');
-  const [csvFileName, setCsvFileName] = useState('');
-  const [importingCsv, setImportingCsv] = useState(false);
 
   // Claim Link Share Modal
   const [claimLinkModal, setClaimLinkModal] = useState<{
@@ -104,9 +87,8 @@ export const MembersView: React.FC = () => {
   const [generatingLinkFor, setGeneratingLinkFor] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Review Queue busy state & reconciliation
+  // Review Queue busy state
   const [reviewingId, setReviewingId] = useState<string | null>(null);
-  const [reconciling, setReconciling] = useState(false);
 
   const loadDirectory = useCallback(async () => {
     if (!operatorEmail) return;
@@ -131,11 +113,6 @@ export const MembersView: React.FC = () => {
     () => submissions.filter(s => s.status === 'PENDING'),
     [submissions]
   );
-
-  const csvPreview = useMemo(() => {
-    if (!csvRawText.trim()) return null;
-    return parseTreasuryMembersCsv(csvRawText);
-  }, [csvRawText]);
 
   const filteredMembers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -163,10 +140,6 @@ export const MembersView: React.FC = () => {
   useEffect(() => {
     setPage(1);
   }, [filterTab, duesFilter, searchQuery]);
-
-  const toggleSelect = (id: string) => {
-    setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
-  };
 
   const openEditModal = (m?: Member) => {
     if (!canEditMembers) {
@@ -253,49 +226,6 @@ export const MembersView: React.FC = () => {
     }
   };
 
-  const handleCsvFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setCsvFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setCsvRawText(String(reader.result || ''));
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
-
-  const handleCommitCsvImport = async (useBundled: boolean) => {
-    if (!canEditMembers) {
-      addToast('You do not have permission to import or modify member records.', 'error');
-      return;
-    }
-    if (!operatorEmail) return;
-    setImportingCsv(true);
-    const res = await api.importMembersCsv(
-      useBundled ? { useBundledTreasuryCsv: true } : { csvText: csvRawText },
-      operatorEmail
-    );
-    setImportingCsv(false);
-
-    if (res.success) {
-      if (isLiveBackend && res.sheetsSynced === false) {
-        addToast(
-          `${res.message || 'CSV imported'}, but Google Sheets sync reported: ${res.sheetsError || 'Check Web App deployment'}`,
-          'info'
-        );
-      } else {
-        addToast(res.message || 'CSV imported successfully!', 'success');
-      }
-      setShowImportModal(false);
-      setCsvRawText('');
-      setCsvFileName('');
-      await loadDirectory();
-    } else {
-      addToast(res.error || 'CSV import failed.', 'error');
-    }
-  };
-
   const handleGenerateClaimLink = async (member: Member) => {
     const memberId = member.id || member.memberId;
     if (!memberId || !operatorEmail) return;
@@ -368,41 +298,6 @@ export const MembersView: React.FC = () => {
     }
   };
 
-  const openMergeFlow = () => {
-    if (selectedIds.length < 2) return;
-    setPrimaryMergeId(selectedIds[0]);
-    setShowMergeModal(true);
-  };
-
-  const handleConfirmMerge = async () => {
-    if (!canEditMembers) {
-      addToast('You do not have permission to merge member profiles.', 'error');
-      return;
-    }
-    if (!operatorEmail || !primaryMergeId) return;
-    const dupIds = selectedIds.filter(id => id !== primaryMergeId);
-    if (dupIds.length === 0) return;
-    setMerging(true);
-    const res = await api.mergeDirectoryMembers(primaryMergeId, dupIds, operatorEmail);
-    setMerging(false);
-
-    if (res.success) {
-      if (isLiveBackend && res.sheetsSynced === false) {
-        addToast(
-          `${res.message || 'Duplicate records merged'}, but Google Sheets sync reported: ${res.sheetsError || 'Check Web App deployment'}`,
-          'info'
-        );
-      } else {
-        addToast(res.message || 'Duplicate records merged', 'success');
-      }
-      setShowMergeModal(false);
-      setSelectedIds([]);
-      await loadDirectory();
-    } else {
-      addToast(res.error || 'Merge failed', 'error');
-    }
-  };
-
   const handleExportCleanCsv = () => {
     const headers = [
       'Member ID',
@@ -457,77 +352,19 @@ export const MembersView: React.FC = () => {
     addToast(`Exported ${filteredMembers.length} member records to CSV.`, 'success');
   };
 
-  const handleReconcileLedger = async () => {
-    if (!operatorEmail) return;
-    setReconciling(true);
-    const res = await api.reconcileMembersLedger(operatorEmail);
-    setReconciling(false);
-    if (res.success) {
-      if (isLiveBackend && res.sheetsSynced === false) {
-        addToast(
-          `${res.message || 'Ledger cleaned & reconciled'}, but Google Sheets sync reported: ${res.sheetsError || 'Check Web App deployment'}`,
-          'info'
-        );
-      } else {
-        addToast(res.message || 'Ledger cleaned & reconciled without double-counting.', 'success');
-      }
-      await loadDirectory();
-    } else {
-      addToast(res.error || 'Could not reconcile ledger.', 'error');
-    }
-  };
-
   const summary = directory?.summary;
-  const reconciliation = directory?.reconciliation;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* Page Header & Actions */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider">
-            <Users className="w-4 h-4" />
-            <span>Club Membership & Historical Treasury Register</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1 font-heading">
-            Members Directory
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight font-heading">
+            Member Directory
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            All historical NLL contributions & live receipts unified in one directory. Invite members via secure self-update links to fill missing Emails, Phones, Addresses, Gender &amp; School details.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {selectedIds.length >= 2 && (
-            <button
-              type="button"
-              onClick={openMergeFlow}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition cursor-pointer"
-            >
-              <GitMerge className="w-4 h-4" />
-              <span>Merge Selected ({selectedIds.length})</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleReconcileLedger}
-            disabled={reconciling}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold transition cursor-pointer disabled:opacity-60"
-          >
-            {reconciling ? <Loader2 className="w-4 h-4 animate-spin text-blue-600" /> : <ShieldCheck className="w-4 h-4 text-blue-600" />}
-            <span>{reconciling ? 'Cleaning...' : 'Clean & Reconcile Ledger'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowImportModal(true)}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold transition cursor-pointer"
-          >
-            <Upload className="w-4 h-4 text-blue-600" />
-            <span>Upload / Import CSV</span>
-          </button>
-
           <button
             type="button"
             onClick={handleExportCleanCsv}
@@ -555,26 +392,12 @@ export const MembersView: React.FC = () => {
           <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">
             {summary?.totalMembers ?? members.length}
           </div>
-          <div className="mt-2 flex items-center gap-3 text-[11px]">
-            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-              {summary?.completeProfiles ?? 0} Complete
-            </span>
-            <span className="text-amber-600 dark:text-amber-400 font-semibold">
-              {summary?.incompleteProfiles ?? 0} Need Details
-            </span>
-          </div>
         </div>
 
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Combined Member Contributions</div>
           <div className="text-2xl font-extrabold text-emerald-700 dark:text-emerald-400 mt-1 font-mono tabular-nums">
             {(summary?.combinedTotalSum ?? 0).toLocaleString()} UGX
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
-            Historical (CSV): {(summary?.historicalTotalSum ?? 0).toLocaleString()} · Unrecorded Live: +{Math.max(0, (summary?.combinedTotalSum ?? 0) - (summary?.historicalTotalSum ?? 0)).toLocaleString()}
-          </div>
-          <div className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500 truncate tabular-nums">
-            Pre: {(summary?.preNllSum ?? 0).toLocaleString()} · Spot: {(summary?.spotSum ?? 0).toLocaleString()} · After: {(summary?.paidAfterSum ?? 0).toLocaleString()}
           </div>
         </div>
 
@@ -583,7 +406,7 @@ export const MembersView: React.FC = () => {
           onClick={() => setFilterTab('MISSING_EMAIL')}
           className="text-left p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 transition shadow-xs cursor-pointer"
         >
-          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Missing Email (Cannot /me Login)</div>
+          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Missing Email</div>
           <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">
             {summary?.missingEmailCount ?? 0}
           </div>
@@ -791,7 +614,7 @@ export const MembersView: React.FC = () => {
               <Users className="w-10 h-10 text-slate-300 dark:text-slate-700 mx-auto" />
               <div className="text-sm font-bold text-slate-900 dark:text-white">No Matching Members</div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Try adjusting your search or filter tabs, or upload a CSV sheet above.
+                Try adjusting your search or filter tabs to find members.
               </p>
             </div>
           ) : (
@@ -799,7 +622,6 @@ export const MembersView: React.FC = () => {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <th className="py-3.5 pl-4 pr-2 w-10">Select</th>
                     <th className="py-3.5 px-3">Member &amp; School Profile</th>
                     <th className="py-3.5 px-3">Contact &amp; Address</th>
                     <th className="py-3.5 px-3 text-right">Pre-NLL / Spot / After</th>
@@ -810,21 +632,10 @@ export const MembersView: React.FC = () => {
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
                   {paginatedMembers.map(member => {
                     const id = member.id || member.memberId || member.name;
-                    const checked = selectedIds.includes(id);
                     const total = member.totalContributed || 0;
 
                     return (
                       <tr key={id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
-                        <td className="py-3.5 pl-4 pr-2 align-top">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleSelect(id)}
-                            aria-label={`Select ${member.name}`}
-                            className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer mt-0.5"
-                          />
-                        </td>
-
                         <td className="py-3.5 px-3 align-top">
                           <div className="font-bold text-sm text-slate-900 dark:text-white">{member.name}</div>
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
@@ -1242,91 +1053,7 @@ export const MembersView: React.FC = () => {
         </Modal>
       )}
 
-      {/* MODAL 2: CSV UPLOAD & PREVIEW */}
-      {showImportModal && (
-        <Modal
-          onClose={() => setShowImportModal(false)}
-          icon={<FileSpreadsheet className="w-5 h-5 text-blue-600" />}
-          title="Import Club Treasury / Members CSV"
-          size="lg"
-        >
-          <ModalBody className="p-6 space-y-5 text-xs">
-              <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-2">
-                <div className="font-bold text-blue-900 dark:text-blue-200">
-                  Idempotent Smart Merge (Zero Double-Counting)
-                </div>
-                <p className="text-blue-800/90 dark:text-blue-300 leading-relaxed">
-                  Re-importing updates payment totals safely without duplicating members or erasing cleaned Emails, Phones, Addresses, Gender, or School details you or your members have added.
-                </p>
-                <button
-                  type="button"
-                  disabled={importingCsv}
-                  onClick={() => handleCommitCsvImport(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${importingCsv ? 'animate-spin' : ''}`} />
-                  <span>Re-Sync Bundled NLL Season XVII CSV</span>
-                </button>
-              </div>
-
-              <div className="space-y-2">
-                <label className="block font-bold text-slate-700 dark:text-slate-300">
-                  Or Upload a New / Cleaned CSV File
-                </label>
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  onChange={handleCsvFileSelected}
-                  className="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-100 dark:file:bg-slate-800 file:text-slate-800 dark:file:text-slate-200 cursor-pointer"
-                />
-              </div>
-
-              {csvPreview && (
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
-                  <div className="font-bold text-slate-900 dark:text-white">
-                    Preview: {csvFileName || 'Uploaded CSV'}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 font-mono tabular-nums">
-                    <div>Members Detected: <span className="font-bold">{csvPreview.summary.memberCount}</span></div>
-                    <div>Total Paid: <span className="font-bold text-emerald-600">{csvPreview.summary.totalSum.toLocaleString()} UGX</span></div>
-                    <div>Pre-NLL: {csvPreview.summary.preNllSum.toLocaleString()} UGX</div>
-                    <div>Spot Paid: {csvPreview.summary.spotSum.toLocaleString()} UGX</div>
-                    <div>Paid After: {csvPreview.summary.paidAfterSum.toLocaleString()} UGX</div>
-                    <div>Skipped Summary Rows: {csvPreview.summary.skippedRows}</div>
-                  </div>
-                  {csvPreview.summary.warnings.length > 0 && (
-                    <div className="text-amber-700 dark:text-amber-400">
-                      {csvPreview.summary.warnings[0]}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              </ModalBody>
-              <ModalFooter className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowImportModal(false)}
-                  className="px-4 py-2 font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
-                >
-                  Close
-                </button>
-                {csvPreview && csvPreview.summary.memberCount > 0 && (
-                  <button
-                    type="button"
-                    disabled={importingCsv}
-                    onClick={() => handleCommitCsvImport(false)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
-                  >
-                    {importingCsv ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                    <span>Import {csvPreview.summary.memberCount} Members</span>
-                  </button>
-                )}
-              </ModalFooter>
-        </Modal>
-      )}
-
-      {/* MODAL 3: SEND / COPY TOKENIZED PROFILE UPDATE LINK */}
+      {/* MODAL 2: SEND / COPY TOKENIZED PROFILE UPDATE LINK */}
       {claimLinkModal && (
         <Modal
           onClose={() => setClaimLinkModal(null)}
@@ -1366,73 +1093,6 @@ export const MembersView: React.FC = () => {
         </Modal>
       )}
 
-      {/* MODAL 4: MERGE DUPLICATE MEMBERS */}
-      {showMergeModal && (
-        <Modal
-          onClose={() => setShowMergeModal(false)}
-          icon={<GitMerge className="w-5 h-5 text-amber-600" />}
-          title="Merge Selected Members"
-          size="sm"
-        >
-          <ModalBody className="p-6 space-y-4 text-xs">
-              <p className="text-slate-600 dark:text-slate-300">
-                Choose the <strong>primary member name/record</strong> to keep. Payments and contact info from the other selected row(s) will be combined into it without losing any UGX history.
-              </p>
-
-              <div className="space-y-2">
-                {selectedIds.map(id => {
-                  const m = members.find(x => (x.id || x.memberId) === id);
-                  if (!m) return null;
-                  return (
-                    <label
-                      key={id}
-                      className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer ${
-                        primaryMergeId === id
-                          ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400'
-                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="radio"
-                          name="primaryMergeMember"
-                          checked={primaryMergeId === id}
-                          onChange={() => setPrimaryMergeId(id)}
-                        />
-                        <div>
-                          <div className="font-bold text-slate-900 dark:text-white">{m.name}</div>
-                          <div className="text-[10px] text-slate-500">{m.email || m.id}</div>
-                        </div>
-                      </div>
-                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                        {(m.totalContributed || 0).toLocaleString()} UGX
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-
-              </ModalBody>
-              <ModalFooter className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowMergeModal(false)}
-                  className="px-4 py-2 font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={merging || !primaryMergeId}
-                  onClick={handleConfirmMerge}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {merging ? <Loader2 className="w-4 h-4 animate-spin" /> : <GitMerge className="w-4 h-4" />}
-                  <span>Merge Records</span>
-                </button>
-              </ModalFooter>
-        </Modal>
-      )}
     </div>
   );
 };

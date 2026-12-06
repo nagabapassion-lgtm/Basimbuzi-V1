@@ -18,7 +18,6 @@ import {
   Trash2,
   AlertTriangle,
   Loader2,
-  Clock,
   RefreshCw,
   CreditCard,
   ListOrdered,
@@ -86,7 +85,6 @@ export const TransactionsView: React.FC = () => {
     error: historyError,
     isQuotaLimited,
     refetch,
-    lastFetchedAt
   } = usePaymentHistory();
 
   const isOwner = currentUser?.role === 'OWNER';
@@ -227,27 +225,21 @@ export const TransactionsView: React.FC = () => {
   const filteredLedger = useMemo(() => {
     let inflow = 0;
     let outflow = 0;
-    let inflowCount = 0;
-    let outflowCount = 0;
 
     for (const tx of filteredTransactions) {
       if (tx.paymentStatus === 'CANCELLED') continue;
       const amt = Number(tx.amount) || 0;
       if (tx.type === 'OUTFLOW') {
         outflow += amt;
-        outflowCount++;
       } else {
         inflow += amt;
-        inflowCount++;
       }
     }
 
     return {
       totalInflow: inflow,
       totalOutflow: outflow,
-      netBalance: inflow - outflow,
-      inflowCount,
-      outflowCount
+      netBalance: inflow - outflow
     };
   }, [filteredTransactions]);
 
@@ -355,17 +347,6 @@ export const TransactionsView: React.FC = () => {
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
             Transaction Ledger
           </h1>
-          <div className="flex items-center gap-2 mt-0.5">
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              {filteredTransactions.length} records &bull; Net Balance: <span className="font-bold text-slate-900 dark:text-white">UGX {filteredLedger.netBalance.toLocaleString()}</span> (Inflow: +{filteredLedger.totalInflow.toLocaleString()}, Outflow: -{filteredLedger.totalOutflow.toLocaleString()})
-            </p>
-            {lastFetchedAt && (
-              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
-                <Clock className="w-3 h-3" />
-                <span>Synced {lastFetchedAt.toLocaleTimeString()}</span>
-              </span>
-            )}
-          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -434,45 +415,33 @@ export const TransactionsView: React.FC = () => {
         {/* Net Financial Balance */}
         <div className="bg-gradient-to-br from-slate-900 via-slate-850 to-indigo-950 text-white p-5 rounded-2xl border border-indigo-900/50 shadow-md relative overflow-hidden">
           <div className="flex items-center justify-between text-xs font-semibold text-indigo-300 uppercase tracking-wider">
-            <span>Net Financial Balance</span>
+            <span>Net Balance</span>
             <Scale className="w-4 h-4 text-indigo-400" />
           </div>
           <div className="mt-2 text-2xl font-black tracking-tight text-white">
-            UGX {filteredLedger.netBalance.toLocaleString()}
-          </div>
-          <div className="mt-1 text-[11px] text-indigo-200/70">
-            Total Inflow minus Outflow ({filteredLedger.inflowCount + filteredLedger.outflowCount} records)
-            {!hasActiveFilters && (settings.openingBalance || 0) !== 0 && (
-              <> &bull; Closing w/ Opening: UGX {((settings.openingBalance || 0) + filteredLedger.netBalance).toLocaleString()}</>
-            )}
+            {filteredLedger.netBalance.toLocaleString()}
           </div>
         </div>
 
         {/* Total Inflow */}
         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-emerald-200 dark:border-emerald-900/50 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
-            <span>Total Inflow (Receipts)</span>
+            <span>Total Inflow</span>
             <ArrowDownLeft className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-2 text-2xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
-            + UGX {filteredLedger.totalInflow.toLocaleString()}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            {filteredLedger.inflowCount} receipts issued
+            {filteredLedger.totalInflow.toLocaleString()}
           </div>
         </div>
 
         {/* Total Outflow */}
         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-rose-200 dark:border-rose-900/50 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-rose-700 dark:text-rose-400 uppercase tracking-wider">
-            <span>Total Outflow (Expenses)</span>
+            <span>Total Outflow</span>
             <ArrowUpRight className="w-4 h-4 text-rose-600" />
           </div>
           <div className="mt-2 text-2xl font-black tracking-tight text-rose-600 dark:text-rose-400">
-            - UGX {filteredLedger.totalOutflow.toLocaleString()}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            {filteredLedger.outflowCount} expense vouchers recorded
+            {filteredLedger.totalOutflow.toLocaleString()}
           </div>
         </div>
       </div>
@@ -569,9 +538,6 @@ export const TransactionsView: React.FC = () => {
               <span>Outflows Only</span>
             </button>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            Net Ledger: <span className="font-bold text-slate-800 dark:text-slate-200">UGX {filteredLedger.netBalance.toLocaleString()}</span>
-          </span>
         </div>
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-3" />

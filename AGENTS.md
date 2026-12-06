@@ -199,6 +199,20 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-06 — Simplified transaction ledger and member directory
+- Did: `src/views/TransactionsView.tsx` removes the ledger summary line, reduces
+  the three totals to headings and figures, and removes the Net Ledger strip
+  above search. `src/views/MembersView.tsx` keeps only Member Directory,
+  Export CSV, and Add Member in the header; simplifies the member and
+  contribution cards; removes the /me-login wording; and removes the merge,
+  CSV-import, and ledger-reconciliation controls and their page UI flows as
+  confirmed by the owner. Backend APIs and database were not changed.
+- Why: owner requested a simpler ledger and member directory.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 56/56;
+  `git diff --check` passed.
+- Deploy: no push or deploy. Local frontend changes only.
+- Next: owner can push after review.
+
 ### 2026-12-06 — Simplified receipt payer details and suggestions
 - Did: `src/views/GenerateReceiptView.tsx` removes the inflow intro copy,
   payer-instructions copy, WhatsApp delivery note, and selected-payer summary;
