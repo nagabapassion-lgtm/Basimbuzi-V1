@@ -386,11 +386,11 @@ export const GenerateReceiptView: React.FC = () => {
         <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight font-heading">
           {transactionMode === 'INFLOW' ? 'Issue Official Receipt' : 'Record Operational Expense'}
         </h1>
-        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-xl">
-          {transactionMode === 'INFLOW'
-            ? 'Record an incoming payment and automatically dispatch a verified receipt to the payer via WhatsApp & Email with Dual-Writing ledger synchronization.'
-            : 'Record an authorized club disbursement or expense voucher. Dual-written to primary and legacy master sheets without generating member receipts.'}
-        </p>
+        {transactionMode === 'OUTFLOW' && (
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-xl">
+            Record an authorized club disbursement or expense voucher. Dual-written to primary and legacy master sheets without generating member receipts.
+          </p>
+        )}
       </div>
 
       {/* Top Segmented Mode Switcher (Open-Closed Architecture) */}
@@ -563,9 +563,6 @@ export const GenerateReceiptView: React.FC = () => {
                         <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                           Step 1: Payer Information
                         </h2>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          Who is making this payment? Typing searches previous payers in the database to auto-fill their telephone &amp; email.
-                        </p>
                       </div>
                     </div>
 
@@ -585,38 +582,8 @@ export const GenerateReceiptView: React.FC = () => {
                           required
                           autoFocus
                           label="Payer Full Name"
-                          placeholder="Type payer name to search database..."
+                          placeholder="Enter payer full name"
                         />
-                        {autofilledMember && (
-                          <div className="mt-2 p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-300 flex items-start justify-between gap-2 shadow-xs animate-in fade-in">
-                            <div className="flex items-start gap-2 min-w-0">
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
-                              <div className="min-w-0">
-                                <p className="font-bold text-emerald-900 dark:text-emerald-100">
-                                  Previous Payer Record Found: {autofilledMember.name}
-                                </p>
-                                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
-                                  Auto-filled phone: <strong className="font-mono">{autofilledMember.phone || 'N/A'}</strong>
-                                  {autofilledMember.email ? (
-                                    <> &bull; Email: <strong className="font-sans">{autofilledMember.email}</strong></>
-                                  ) : (
-                                    ' • (No email was provided previously)'
-                                  )}
-                                  {autofilledMember.paymentCount && (
-                                    <> &bull; {autofilledMember.paymentCount} previous {autofilledMember.paymentCount === 1 ? 'payment' : 'payments'}</>
-                                  )}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setAutofilledMember(null)}
-                              className="text-[10px] text-emerald-700 hover:text-emerald-900 dark:hover:text-emerald-200 font-semibold underline shrink-0 cursor-pointer"
-                            >
-                              Clear
-                            </button>
-                          </div>
-                        )}
                       </div>
 
 
@@ -635,13 +602,8 @@ export const GenerateReceiptView: React.FC = () => {
                           htmlFor="input-payer-phone"
                           className="absolute left-4 top-2 text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider transition-all duration-200 pointer-events-none peer-placeholder-shown:top-3.5 peer-placeholder-shown:text-xs peer-placeholder-shown:font-medium peer-placeholder-shown:normal-case peer-placeholder-shown:tracking-normal peer-focus:top-1.5 peer-focus:text-[10px] peer-focus:font-bold peer-focus:text-emerald-600 dark:peer-focus:text-emerald-400 peer-focus:uppercase peer-focus:tracking-wider"
                         >
-                          Payer Phone / WhatsApp Number <span className="text-red-500">*</span>
+                          Payer Phone Number <span className="text-red-500">*</span>
                         </label>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 text-[11px] text-primary-600 dark:text-blue-400 font-medium px-1">
-                        <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                        <span>Official receipt image &amp; text will be automatically dispatched to this WhatsApp number</span>
                       </div>
 
                       {/* Email with Floating Label */}
@@ -658,7 +620,7 @@ export const GenerateReceiptView: React.FC = () => {
                           htmlFor="input-payer-email"
                           className="absolute left-4 top-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider transition-all duration-200 pointer-events-none peer-placeholder-shown:top-3.5 peer-placeholder-shown:text-xs peer-placeholder-shown:font-medium peer-placeholder-shown:normal-case peer-placeholder-shown:tracking-normal peer-focus:top-1.5 peer-focus:text-[10px] peer-focus:font-bold peer-focus:text-blue-600 dark:peer-focus:text-blue-400 peer-focus:uppercase peer-focus:tracking-wider"
                         >
-                          Email Address (Optional — PDF receipt auto-sent if provided)
+                          Email Address
                         </label>
                       </div>
                     </div>

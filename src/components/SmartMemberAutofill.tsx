@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Member } from '../types';
 import { useApp } from '../context/AppContext';
-import { Phone, Mail, Sparkles, Check, Search, ArrowRight } from 'lucide-react';
+import { Phone, Mail } from 'lucide-react';
 
 interface SmartMemberAutofillProps {
   id?: string;
@@ -40,23 +40,15 @@ export const SmartMemberAutofill: React.FC<SmartMemberAutofillProps> = ({
 
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
-  const [selectedPayerKey, setSelectedPayerKey] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
 
-  // Search and filter previous payers based on user input (name, phone, email)
+  // Only suggest previous payers after the user starts typing a name.
   const filteredPayers = useMemo(() => {
     const q = (value || '').trim().toLowerCase();
-    if (!q) {
-      // When empty, show the 5 most recent past payers
-      return payerList.slice(0, 5);
-    }
-    return payerList.filter(p => {
-      const matchName = (p.name || '').toLowerCase().includes(q);
-      const matchPhone = (p.phone || '').toLowerCase().includes(q);
-      const matchEmail = (p.email || '').toLowerCase().includes(q);
-      return matchName || matchPhone || matchEmail;
-    }).slice(0, 8); // Top 8 suggestions
+    if (!q) return [];
+    return payerList
+      .filter(p => (p.name || '').toLowerCase().includes(q))
+      .slice(0, 8);
   }, [payerList, value]);
 
   // Handle clicking outside to dismiss the suggestions dropdown
@@ -72,7 +64,6 @@ export const SmartMemberAutofill: React.FC<SmartMemberAutofillProps> = ({
 
   const handleSelect = (payer: Member) => {
     onChange(payer.name);
-    setSelectedPayerKey(payer.name);
     onSelectMember(payer);
     setIsOpen(false);
     setHighlightedIndex(-1);
@@ -80,7 +71,7 @@ export const SmartMemberAutofill: React.FC<SmartMemberAutofillProps> = ({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!isOpen) {
-      if (e.key === 'ArrowDown' || e.key === 'Enter') {
+      if (value.trim() && (e.key === 'ArrowDown' || e.key === 'Enter')) {
         setIsOpen(true);
       }
       return;
@@ -105,10 +96,9 @@ export const SmartMemberAutofill: React.FC<SmartMemberAutofillProps> = ({
 
   return (
     <div ref={containerRef} className="relative group w-full">
-      {/* Input Field with Floating Label & Smart Payer Indicator */}
+      {/* Input Field with Floating Label */}
       <div className="relative">
         <input
-          ref={inputRef}
           id={id}
           type="text"
           value={value}
@@ -116,22 +106,18 @@ export const SmartMemberAutofill: React.FC<SmartMemberAutofillProps> = ({
           autoFocus={autoFocus}
           required={required}
           onChange={(e) => {
-            onChange(e.target.value);
-            setIsOpen(true);
+            const nextValue = e.target.value;
+            onChange(nextValue);
+            setIsOpen(nextValue.trim().length > 0);
             setHighlightedIndex(-1);
-            if (selectedPayerKey && e.target.value !== selectedPayerKey) {
-              setSelectedPayerKey(null);
-            }
           }}
           onFocus={() => {
-            if (payerList.length > 0) {
-              setIsOpen(true);
-            }
+            setIsOpen(value.trim().length > 0 && payerList.length > 0);
           }}
           onKeyDown={handleKeyDown}
           placeholder=" "
           autoComplete="off"
-          className="peer w-full px-4 pt-5 pb-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-slate-900 dark:text-white placeholder-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all duration-200 shadow-inner pr-32"
+          className="peer w-full px-4 pt-5 pb-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-slate-900 dark:text-white placeholder-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all duration-200 shadow-inner pr-4"
         />
         <label
           htmlFor={id}
@@ -139,124 +125,42 @@ export const SmartMemberAutofill: React.FC<SmartMemberAutofillProps> = ({
         >
           {label} {required && <span className="text-red-500">*</span>}
         </label>
-
-        {/* Right Action / Status Icons */}
-        <div className="absolute right-3 top-3.5 flex items-center gap-1.5 pointer-events-none">
-          {selectedPayerKey ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold border border-emerald-300 dark:border-emerald-800">
-              <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-              <span>Autofilled</span>
-            </span>
-          ) : payerList.length > 0 ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 text-[10px] font-semibold border border-blue-200 dark:border-blue-800/60">
-              <Sparkles className="w-3 h-3 text-blue-500 animate-pulse" />
-              <span>Payer Search</span>
-            </span>
-          ) : null}
-        </div>
       </div>
 
       {/* Floating Suggestions Dropdown */}
       {isOpen && (
         <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800/80 animate-in fade-in slide-in-from-top-1 duration-150">
-          <div className="px-3.5 py-2 bg-slate-50/90 dark:bg-slate-800/60 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            <span className="flex items-center gap-1.5">
-              <Search className="w-3 h-3 text-blue-600 dark:text-blue-400" />
-              <span>
-                {filteredPayers.length > 0
-                  ? `Previous Payers Found in Database (${filteredPayers.length})`
-                  : 'Payer Database Search'}
-              </span>
-            </span>
-            <span className="text-[10px] text-slate-400">Click to autofill phone & email</span>
-          </div>
-
           {filteredPayers.length > 0 ? (
             <ul className="max-h-72 overflow-y-auto overscroll-contain py-1">
               {filteredPayers.map((payer, idx) => {
                 const isHighlighted = idx === highlightedIndex;
-                const initials = (payer.name || 'P')
-                  .split(' ')
-                  .map(p => p[0])
-                  .filter(Boolean)
-                  .slice(0, 2)
-                  .join('')
-                  .toUpperCase();
-
                 return (
                   <li
                     key={payer.id || `${payer.name}-${payer.phone}-${idx}`}
                     onMouseEnter={() => setHighlightedIndex(idx)}
                     onClick={() => handleSelect(payer)}
-                    className={`px-3.5 py-2.5 cursor-pointer transition-colors flex items-center justify-between gap-3 ${
+                    className={`px-4 py-3 cursor-pointer transition-colors ${
                       isHighlighted
                         ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-blue-100'
                         : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {/* Payer Avatar */}
-                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                        isHighlighted
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-                      }`}>
-                        {initials}
-                      </div>
-
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold truncate">
-                            {payer.name}
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold truncate">{payer.name}</p>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        {payer.phone && (
+                          <span className="flex items-center gap-1 font-mono text-slate-700 dark:text-slate-300 font-semibold">
+                            <Phone className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                            {payer.phone}
                           </span>
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                            Paid Before
+                        )}
+                        {payer.email && (
+                          <span className="flex items-center gap-1 min-w-0 truncate text-slate-600 dark:text-slate-400">
+                            <Mail className="w-3 h-3 text-blue-500 shrink-0" />
+                            <span className="truncate">{payer.email}</span>
                           </span>
-                        </div>
-
-                        {/* Telephone & Email from Database */}
-                        <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                          {payer.phone ? (
-                            <span className="flex items-center gap-1 font-mono text-slate-700 dark:text-slate-300 font-semibold">
-                              <Phone className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                              <span>{payer.phone}</span>
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 italic">No phone</span>
-                          )}
-
-                          {payer.email ? (
-                            <span className="flex items-center gap-1 truncate text-slate-600 dark:text-slate-400">
-                              <Mail className="w-3 h-3 text-blue-500" />
-                              <span className="truncate">{payer.email}</span>
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 italic">No email</span>
-                          )}
-                        </div>
-
-                        {/* Payment History Preview */}
-                        {(payer.lastPaymentDate || payer.totalContributed || payer.paymentCount) && (
-                          <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
-                            {payer.paymentCount && (
-                              <span>{payer.paymentCount} previous {payer.paymentCount === 1 ? 'payment' : 'payments'}</span>
-                            )}
-                            {payer.totalContributed && (
-                              <span>&bull; Total: {Number(payer.totalContributed).toLocaleString()} UGX</span>
-                            )}
-                            {payer.lastPaymentDate && (
-                              <span>&bull; Last: {payer.lastPaymentDate}</span>
-                            )}
-                          </div>
                         )}
                       </div>
-                    </div>
-
-                    <div className="shrink-0 text-right">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-100/80 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 text-[10px] font-bold hover:bg-blue-600 hover:text-white transition group-hover:shadow-xs">
-                        <span>Autofill</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </span>
                     </div>
                   </li>
                 );

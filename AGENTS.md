@@ -199,6 +199,20 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-06 — Simplified receipt payer details and suggestions
+- Did: `src/views/GenerateReceiptView.tsx` removes the inflow intro copy,
+  payer-instructions copy, WhatsApp delivery note, and selected-payer summary;
+  simplifies the payer phone and email labels. `src/components/SmartMemberAutofill.tsx`
+  now waits for typed name input, shows only matching payer names and available
+  phone/email details, and removes search/status/history/autofill pills while
+  retaining contact autofill on selection. No database or backend changes.
+- Why: owner requested a cleaner receipt-entry flow without exposing backend
+  keys for local preview.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 56/56;
+  `git diff --check` passed. No keys were accessed or changed.
+- Deploy: no push or deploy. Local frontend changes only.
+- Next: owner can push after review.
+
 ### 2026-12-06 — Simplified dashboard header, actions, KPI cards, and chart
 - Did: updated `src/views/DashboardView.tsx` to remove the ledger subtitle;
   simplify receipt/expense action labels; rename Net Treasury Balance to Net
