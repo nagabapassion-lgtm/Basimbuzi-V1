@@ -233,7 +233,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToPublicSite }) => {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-between bg-gradient-to-br from-slate-50 via-blue-50/20 to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200 relative overflow-hidden">
+    <div className="min-h-screen w-full flex flex-col justify-between bg-gradient-to-br from-slate-200 via-blue-100/70 to-slate-300 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200 relative overflow-x-hidden">
       
       {/* Decorative ambient background blur orbs */}
       <div className="absolute top-0 -left-40 w-96 h-96 bg-blue-500/10 dark:bg-blue-600/15 rounded-full blur-3xl pointer-events-none" />
@@ -283,22 +283,18 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToPublicSite }) => {
         </div>
       </header>
 
-      {/* Main Centered Login Card */}
-      <main className="flex-1 flex items-center justify-center px-4 py-8 relative z-10">
+      {/* Main Centered Login Form */}
+      <main className="flex-1 flex items-center justify-center px-4 py-4 sm:py-5 relative z-10">
         <div className="w-full max-w-md">
+          {/* Header Title */}
+          <div className="text-center mb-6">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Log in
+            </h2>
+          </div>
 
-          {/* Elevated Card Container */}
-          <div className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-xl rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-2xl shadow-slate-300/40 dark:shadow-none p-6 sm:p-8 transition-all">
-            
-            {/* Header Title */}
-            <div className="text-center mb-6">
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                Log in
-              </h2>
-            </div>
-
-            {/* Authentication Method Selector Tabs */}
-            <div className="flex rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1 mb-6 border border-slate-200/60 dark:border-slate-700/60">
+          {/* Authentication Method Selector Tabs */}
+          <div className="flex rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1 mb-6 border border-slate-200/60 dark:border-slate-700/60">
               <button
                 type="button"
                 onClick={() => {
@@ -333,23 +329,23 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToPublicSite }) => {
                 <Mail className="w-3.5 h-3.5" />
                 <span>Email OTP Code</span>
               </button>
+          </div>
+
+          {/* Error Message Box */}
+          {errorMessage && (
+            <div className="mb-5 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-xs flex items-start gap-2.5 animate-in fade-in">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500 dark:text-red-400" />
+              <div className="leading-relaxed flex-1">{errorMessage}</div>
             </div>
+          )}
 
-            {/* Error Message Box */}
-            {errorMessage && (
-              <div className="mb-5 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-xs flex items-start gap-2.5 animate-in fade-in">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500 dark:text-red-400" />
-                <div className="leading-relaxed flex-1">{errorMessage}</div>
-              </div>
-            )}
-
-            {/* Success Info Box */}
-            {successInfo && (
-              <div className="mb-5 p-3.5 rounded-2xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-blue-800 dark:text-blue-300 text-xs flex items-start gap-2.5 animate-in fade-in">
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
-                <div className="leading-relaxed flex-1">{successInfo}</div>
-              </div>
-            )}
+          {/* Success Info Box */}
+          {successInfo && (
+            <div className="mb-5 p-3.5 rounded-2xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-blue-800 dark:text-blue-300 text-xs flex items-start gap-2.5 animate-in fade-in">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
+              <div className="leading-relaxed flex-1">{successInfo}</div>
+            </div>
+          )}
 
             {/* -------------------- METHOD 1: PASSWORD SIGN IN -------------------- */}
             {authMethod === 'password' && (
@@ -426,7 +422,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToPublicSite }) => {
                   id="btn-login-submit"
                   type="submit"
                   disabled={isSubmitting || !email.trim() || !password.trim()}
-                  className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:from-blue-800 active:to-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-600/30 transition-all cursor-pointer mt-2"
+                  className="w-full py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-600/30 transition-all cursor-pointer mt-2"
                 >
                   {isSubmitting ? (
                     <>
@@ -569,13 +565,20 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToPublicSite }) => {
               </>
             )}
 
-          </div>
         </div>
       </main>
 
       {/* Footer */}
-      <footer className="w-full py-4 text-center text-xs text-slate-400 dark:text-slate-500 border-t border-slate-200/80 dark:border-slate-800/80 relative z-10 backdrop-blur-sm">
-        &copy; {new Date().getFullYear()} {settings.organizationName || 'SC Basimbuzi'}. All rights reserved.
+      <footer className="w-full py-3 sm:py-4 px-4 text-center text-xs text-slate-600 dark:text-slate-400 border-t border-slate-300/80 dark:border-slate-800/80 relative z-10 backdrop-blur-sm flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <span>&copy; {new Date().getFullYear()} SC Basimbuzi. All rights reserved.</span>
+        <a
+          href="/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+        >
+          Privacy Policy
+        </a>
       </footer>
     </div>
   );

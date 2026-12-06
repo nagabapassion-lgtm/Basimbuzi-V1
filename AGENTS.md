@@ -199,6 +199,30 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-06 — Adjusted subtle login background
+- Did: darkened the light-theme login background to a soft slate-blue gradient
+  so the existing ambient color glows read clearly; kept the dark theme and
+  login behavior unchanged. Footer text remains readable on the darker
+  background.
+- Why: owner requested a minimal, slightly darker login background.
+- Verified: `npm.cmd run lint` passed; `git diff --check` passed; browser preview
+  showed the updated background with the footer and form still fitting on one
+  screen.
+- Deploy: no push or deploy. Local frontend changes only.
+- Next: owner can push after review.
+
+### 2026-12-06 — Simplified staff login layout
+- Did: `src/views/LoginView.tsx` removes the enclosing white login card, reduces
+  vertical spacing, anchors the copyright and Privacy Policy link at the bottom,
+  and changes the password sign-in button to solid blue. Login behavior is
+  unchanged.
+- Why: owner requested a non-scrollable staff login page with a simpler form.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 56/56;
+  `git diff --check` passed. Browser checks showed no vertical overflow for the
+  password view at 893x623 and the OTP view at 375x667.
+- Deploy: no push or deploy. Local frontend changes only.
+- Next: owner can push after review.
+
 ### 2026-12-06 — Simplified transaction ledger and member directory
 - Did: `src/views/TransactionsView.tsx` removes the ledger summary line, reduces
   the three totals to headings and figures, and removes the Net Ledger strip
