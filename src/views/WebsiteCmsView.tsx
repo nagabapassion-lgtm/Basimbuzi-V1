@@ -4,6 +4,7 @@ import { CLUB_PRESET_IMAGES, resolveClubImageUrl } from '../assets/clubImages';
 import { DEFAULT_PUBLIC_SITE_CONTENT, publicSiteService } from '../services/publicSiteService';
 import { ClubFixture, ClubMerchItem, ClubNewsPost, NewsCategory, PublicSiteContent, SupporterInquiry } from '../types';
 import { openWhatsAppChat } from '../utils/whatsappReceipt';
+import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal';
 import {
   Calendar,
   CheckCircle2,
@@ -23,8 +24,7 @@ import {
   Trophy,
   Upload,
   User as UserIcon,
-  Wallet,
-  X
+  Wallet
 } from 'lucide-react';
 
 interface WebsiteCmsViewProps {
@@ -966,23 +966,13 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
 
       {/* Article Editor Modal */}
       {editingPost && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4 overflow-y-auto">
-          <form
-            onSubmit={handleSavePost}
-            className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 my-8"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                {isNewPost ? 'Publish New Club Article' : 'Edit Club Article'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingPost(null)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        <Modal
+          onClose={() => setEditingPost(null)}
+          title={isNewPost ? 'Publish New Club Article' : 'Edit Club Article'}
+          size="lg"
+        >
+          <form onSubmit={handleSavePost} className="flex flex-col flex-1 min-h-0">
+            <ModalBody className="p-6 space-y-4">
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Title *</label>
@@ -1133,17 +1123,18 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
               />
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(editingPost.featured)}
-                  onChange={e => setEditingPost({ ...editingPost, featured: e.target.checked })}
-                />
-                <span>Feature as lead homepage story</span>
-              </label>
+          </ModalBody>
+          <ModalFooter className="flex items-center justify-between">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(editingPost.featured)}
+                onChange={e => setEditingPost({ ...editingPost, featured: e.target.checked })}
+              />
+              <span>Feature as lead homepage story</span>
+            </label>
 
-              <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setEditingPost(null)}
@@ -1159,30 +1150,20 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
                   {isSaving ? 'Saving...' : 'Save Article'}
                 </button>
               </div>
-            </div>
+          </ModalFooter>
           </form>
-        </div>
+        </Modal>
       )}
 
       {/* Fixture Editor Modal */}
       {editingFixture && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4 overflow-y-auto">
-          <form
-            onSubmit={handleSaveFixture}
-            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 my-8"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                {isNewFixture ? 'Add Match Fixture' : 'Edit Fixture / Result'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingFixture(null)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        <Modal
+          onClose={() => setEditingFixture(null)}
+          title={isNewFixture ? 'Add Match Fixture' : 'Edit Fixture / Result'}
+          size="md"
+        >
+          <form onSubmit={handleSaveFixture} className="flex flex-col flex-1 min-h-0">
+            <ModalBody className="p-6 space-y-4">
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -1307,14 +1288,15 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
               </div>
             )}
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditingFixture(null)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
-              >
-                Cancel
-              </button>
+          </ModalBody>
+          <ModalFooter className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingFixture(null)}
+              className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+            >
+              Cancel
+            </button>
               <button
                 type="submit"
                 disabled={isSaving}
@@ -1322,9 +1304,9 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
               >
                 {isSaving ? 'Saving...' : 'Save Fixture'}
               </button>
-            </div>
+          </ModalFooter>
           </form>
-        </div>
+        </Modal>
       )}
     </div>
   );

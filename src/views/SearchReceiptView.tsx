@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { publicSiteService } from '../services/publicSiteService';
+import { Modal, ModalBody } from '../components/ui/Modal';
 import { 
   Search, 
   FileText, 
@@ -327,8 +328,8 @@ export const SearchReceiptView: React.FC = () => {
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-xl">
+        <Modal onClose={() => setDeleteTarget(null)} hideClose size="sm">
+          <ModalBody className="p-6">
             <div className="flex items-center gap-3 text-red-600 dark:text-red-400 mb-4">
               <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/60">
                 <AlertTriangle className="w-6 h-6" />
@@ -370,8 +371,8 @@ export const SearchReceiptView: React.FC = () => {
                 <span>{isDeleting ? 'Deleting...' : 'Confirm Delete'}</span>
               </button>
             </div>
-          </div>
-        </div>
+          </ModalBody>
+        </Modal>
       )}
     </div>
   );

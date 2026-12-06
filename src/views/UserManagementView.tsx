@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { User, UserRole, UserPermissions, getDefaultPermissions, resolveUserPermissions } from '../types';
 import { api } from '../services/api';
+import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal';
 import { 
   Users, 
   UserPlus, 
@@ -647,8 +648,8 @@ export const UserManagementView: React.FC = () => {
 
       {/* Delete User Confirmation Modal */}
       {userToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-xl">
+        <Modal onClose={() => setUserToDelete(null)} hideClose size="sm">
+          <ModalBody className="p-6">
             <div className="flex items-center gap-3 text-red-600 dark:text-red-400 mb-4">
               <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/60">
                 <AlertTriangle className="w-6 h-6" />
@@ -691,28 +692,20 @@ export const UserManagementView: React.FC = () => {
                 )}
               </button>
             </div>
-          </div>
-        </div>
+          </ModalBody>
+        </Modal>
       )}
 
       {/* Add Staff / Admin Modal */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 max-w-lg w-full rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-8">
-            <div className="bg-slate-900 px-6 py-4 flex items-center justify-between text-white border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <UserPlus className="w-5 h-5 text-blue-400" />
-                <h3 className="font-bold text-sm">Add New Staff Member</h3>
-              </div>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddSubmit} className="p-6 space-y-4">
+        <Modal
+          onClose={() => setIsAddModalOpen(false)}
+          icon={<UserPlus className="w-5 h-5 text-blue-600" />}
+          title="Add New Staff Member"
+          size="md"
+        >
+          <form onSubmit={handleAddSubmit} className="flex flex-col flex-1 min-h-0">
+            <ModalBody className="p-6 space-y-4">
               {modalError && (
                 <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 rounded-xl p-3 text-xs text-red-800 dark:text-red-300 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
@@ -956,7 +949,8 @@ export const UserManagementView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-3 flex items-center justify-end gap-2">
+              </ModalBody>
+              <ModalFooter className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
@@ -972,33 +966,21 @@ export const UserManagementView: React.FC = () => {
                   {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
                   <span>{isSubmitting ? 'Saving...' : 'Add Member'}</span>
                 </button>
-              </div>
+              </ModalFooter>
             </form>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Edit User & Permissions Modal */}
       {editingUser && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 max-w-lg w-full rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-8">
-            <div className="bg-blue-600 px-6 py-4 flex items-center justify-between text-white">
-              <div className="flex items-center gap-2">
-                <Edit3 className="w-5 h-5 text-white" />
-                <div>
-                  <h3 className="font-bold text-sm">Edit User & Permissions</h3>
-                  <p className="text-[11px] text-blue-100">{editingUser.name}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setEditingUser(null)}
-                className="text-white/80 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
+        <Modal
+          onClose={() => setEditingUser(null)}
+          icon={<Edit3 className="w-5 h-5 text-blue-600" />}
+          title={`Edit User & Permissions — ${editingUser.name}`}
+          size="md"
+        >
+          <form onSubmit={handleEditSubmit} className="flex flex-col flex-1 min-h-0">
+            <ModalBody className="p-6 space-y-4">
               {editModalError && (
                 <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 rounded-xl p-3 text-xs text-red-800 dark:text-red-300 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
@@ -1255,7 +1237,8 @@ export const UserManagementView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-3 flex items-center justify-end gap-2">
+              </ModalBody>
+              <ModalFooter className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditingUser(null)}
@@ -1271,37 +1254,21 @@ export const UserManagementView: React.FC = () => {
                   {isEditSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                   <span>{isEditSubmitting ? 'Saving...' : 'Save Changes'}</span>
                 </button>
-              </div>
+              </ModalFooter>
             </form>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Dedicated Quick Password Reset Dialog */}
       {quickPasswordUser && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="bg-slate-900 px-6 py-4 flex items-center justify-between text-white border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                  <KeyRound className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm">Change Login Password</h3>
-                  <p className="text-[11px] text-slate-400 font-mono truncate max-w-[220px]">
-                    {quickPasswordUser.email}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setQuickPasswordUser(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleQuickPasswordSubmit} className="p-6 space-y-4">
+        <Modal
+          onClose={() => setQuickPasswordUser(null)}
+          icon={<KeyRound className="w-5 h-5 text-amber-600" />}
+          title={`Change Login Password — ${quickPasswordUser.email}`}
+          size="sm"
+        >
+          <form onSubmit={handleQuickPasswordSubmit} className="flex flex-col flex-1 min-h-0">
+            <ModalBody className="p-6 space-y-4">
               {quickPasswordError && (
                 <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 rounded-xl p-3 text-xs text-red-800 dark:text-red-300 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
@@ -1361,7 +1328,8 @@ export const UserManagementView: React.FC = () => {
                 </p>
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2">
+              </ModalBody>
+              <ModalFooter className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setQuickPasswordUser(null)}
@@ -1377,33 +1345,19 @@ export const UserManagementView: React.FC = () => {
                   {isSavingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                   <span>{isSavingPassword ? 'Saving...' : 'Update Password'}</span>
                 </button>
-              </div>
+              </ModalFooter>
             </form>
-          </div>
-        </div>
+        </Modal>
       )}
       {/* Diagnostic & Access Verification Modal */}
       {diagUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-base text-slate-900 dark:text-white">Account Access Verification</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">{diagUser.email}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => { setDiagUser(null); setDiagResult(null); }}
-                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
+        <Modal
+          onClose={() => { setDiagUser(null); setDiagResult(null); }}
+          icon={<ShieldCheck className="w-5 h-5 text-blue-600" />}
+          title={`Account Access Verification — ${diagUser.email}`}
+          size="md"
+        >
+          <ModalBody className="p-6 space-y-4">
             {diagLoading ? (
               <div className="py-8 flex flex-col items-center justify-center gap-3 text-slate-500">
                 <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
@@ -1463,8 +1417,9 @@ export const UserManagementView: React.FC = () => {
               </div>
             ) : null}
 
-            <div className="pt-2 flex items-center justify-between">
-              {isLiveBackend && diagResult && !diagResult.details?.sheetsUserFound && (
+          </ModalBody>
+          <ModalFooter className="flex items-center justify-between">
+            {isLiveBackend && diagResult && !diagResult.details?.sheetsUserFound && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -1486,9 +1441,8 @@ export const UserManagementView: React.FC = () => {
                   Close
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
+          </ModalFooter>
+        </Modal>
       )}
     </div>
   );

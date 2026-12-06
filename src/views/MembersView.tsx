@@ -28,6 +28,7 @@ import {
   SCHOOL_PRESET_OPTIONS
 } from '../utils/memberImport';
 import { COUNTRY_OPTIONS, UNIVERSITY_DIASPORA, UNIVERSITY_OPTIONS, UNIVERSITY_OTHER } from '../constants/club';
+import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal';
 import {
   AlertCircle,
   Check,
@@ -52,7 +53,6 @@ import {
   UserCheck,
   UserPlus,
   Users,
-  X,
   XCircle
 } from 'lucide-react';
 
@@ -994,22 +994,13 @@ export const MembersView: React.FC = () => {
 
       {/* MODAL 1: ADD / EDIT MEMBER */}
       {editingMember && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                {editingMember.id ? `Edit Member (${editingMember.id})` : 'Add New Club Member'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setEditingMember(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveMember} className="p-6 space-y-4">
+        <Modal
+          onClose={() => setEditingMember(null)}
+          title={editingMember.id ? `Edit Member (${editingMember.id})` : 'Add New Club Member'}
+          size="md"
+        >
+          <form onSubmit={handleSaveMember} className="flex flex-col flex-1 min-h-0">
+            <ModalBody className="p-6 space-y-4">
               {memberFormError && (
                 <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-xs font-semibold text-red-700 dark:text-red-300 flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -1229,7 +1220,8 @@ export const MembersView: React.FC = () => {
                 </p>
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-3">
+              </ModalBody>
+              <ModalFooter className="flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setEditingMember(null)}
@@ -1245,31 +1237,20 @@ export const MembersView: React.FC = () => {
                   {savingMember ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
                   <span>{savingMember ? 'Saving...' : 'Save Member'}</span>
                 </button>
-              </div>
+              </ModalFooter>
             </form>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* MODAL 2: CSV UPLOAD & PREVIEW */}
       {showImportModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-blue-600" />
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">Import Club Treasury / Members CSV</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowImportModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-5 text-xs">
+        <Modal
+          onClose={() => setShowImportModal(false)}
+          icon={<FileSpreadsheet className="w-5 h-5 text-blue-600" />}
+          title="Import Club Treasury / Members CSV"
+          size="lg"
+        >
+          <ModalBody className="p-6 space-y-5 text-xs">
               <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-2">
                 <div className="font-bold text-blue-900 dark:text-blue-200">
                   Idempotent Smart Merge (Zero Double-Counting)
@@ -1321,7 +1302,8 @@ export const MembersView: React.FC = () => {
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-3 pt-2">
+              </ModalBody>
+              <ModalFooter className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowImportModal(false)}
@@ -1340,33 +1322,19 @@ export const MembersView: React.FC = () => {
                     <span>Import {csvPreview.summary.memberCount} Members</span>
                   </button>
                 )}
-              </div>
-            </div>
-          </div>
-        </div>
+              </ModalFooter>
+        </Modal>
       )}
 
       {/* MODAL 3: SEND / COPY TOKENIZED PROFILE UPDATE LINK */}
       {claimLinkModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Link2 className="w-5 h-5 text-blue-600" />
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  Profile Update Link for {claimLinkModal.memberName}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setClaimLinkModal(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4 text-xs">
+        <Modal
+          onClose={() => setClaimLinkModal(null)}
+          icon={<Link2 className="w-5 h-5 text-blue-600" />}
+          title={`Profile Update Link for ${claimLinkModal.memberName}`}
+          size="md"
+        >
+          <ModalBody className="p-6 space-y-4 text-xs">
               <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                 Send this private 7-day single-use link to <strong>{claimLinkModal.memberName}</strong>. It shows their recorded Mission NLL contributions ({claimLinkModal.totalPaid.toLocaleString()} UGX) read-only and lets them submit their Full Name, Email, Phone, Address, Gender &amp; School details for your confirmation.
               </p>
@@ -1375,7 +1343,8 @@ export const MembersView: React.FC = () => {
                 {claimLinkModal.url}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+              </ModalBody>
+              <ModalFooter className="flex flex-wrap items-center gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={handleCopyClaimLink}
@@ -1393,31 +1362,19 @@ export const MembersView: React.FC = () => {
                   <MessageCircle className="w-4 h-4" />
                   <span>Send via WhatsApp</span>
                 </button>
-              </div>
-            </div>
-          </div>
-        </div>
+              </ModalFooter>
+        </Modal>
       )}
 
       {/* MODAL 4: MERGE DUPLICATE MEMBERS */}
       {showMergeModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <GitMerge className="w-5 h-5 text-amber-600" />
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">Merge Selected Members</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowMergeModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4 text-xs">
+        <Modal
+          onClose={() => setShowMergeModal(false)}
+          icon={<GitMerge className="w-5 h-5 text-amber-600" />}
+          title="Merge Selected Members"
+          size="sm"
+        >
+          <ModalBody className="p-6 space-y-4 text-xs">
               <p className="text-slate-600 dark:text-slate-300">
                 Choose the <strong>primary member name/record</strong> to keep. Payments and contact info from the other selected row(s) will be combined into it without losing any UGX history.
               </p>
@@ -1455,7 +1412,8 @@ export const MembersView: React.FC = () => {
                 })}
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
+              </ModalBody>
+              <ModalFooter className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowMergeModal(false)}
@@ -1472,10 +1430,8 @@ export const MembersView: React.FC = () => {
                   {merging ? <Loader2 className="w-4 h-4 animate-spin" /> : <GitMerge className="w-4 h-4" />}
                   <span>Merge Records</span>
                 </button>
-              </div>
-            </div>
-          </div>
-        </div>
+              </ModalFooter>
+        </Modal>
       )}
     </div>
   );

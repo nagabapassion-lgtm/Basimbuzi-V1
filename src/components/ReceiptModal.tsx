@@ -4,6 +4,7 @@ import { WhatsAppShareModal } from './WhatsAppShareModal';
 import { ExpenseVoucherModal } from './ExpenseVoucherModal';
 import { HARDCODED_LOGO_URL } from '../assets/brandLogo';
 import { printReceiptElement, downloadReceiptImage } from '../utils/printReceipt';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import { 
   X, 
   Printer, 
@@ -29,6 +30,9 @@ export const ReceiptModal: React.FC = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
+
+  // Keep the page behind the receipt still (print-styled modal keeps its own DOM).
+  useBodyScrollLock(Boolean(selectedReceipt));
 
   if (!selectedReceipt) return null;
 

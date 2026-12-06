@@ -3,6 +3,7 @@ import { Transaction, AppSettings, User } from '../types';
 import { HARDCODED_LOGO_URL } from '../assets/brandLogo';
 import { useApp } from '../context/AppContext';
 import { isRunningInIframe } from '../utils/printReceipt';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import { 
   Printer, 
   Download, 
@@ -61,6 +62,8 @@ export const ExecutiveReportModal: React.FC<ExecutiveReportModalProps> = ({
   const [isExportingImage, setIsExportingImage] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const reportRef = useRef<HTMLDivElement>(null);
+
+  useBodyScrollLock(true);
 
   const inflowTotal = Number(metrics.totalInflow ?? metrics.totalRevenue ?? 0);
   const outflowTotal = Number(metrics.totalOutflow ?? 0);

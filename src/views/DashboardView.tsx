@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from '../context/AppContext';
 import { compareTransactions } from '../utils/ledgerReconciliation';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import { 
   TrendingUp, 
   Receipt, 
@@ -114,6 +115,9 @@ export const DashboardView: React.FC = () => {
   // Transaction deletion modal state
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Keep the page still while the delete confirmation is up (motion overlay).
+  useBodyScrollLock(Boolean(deleteTarget));
 
   // Compute Integrated Financial Ledger KPI metrics dynamically
   const metrics = useMemo(() => {

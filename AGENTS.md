@@ -199,6 +199,33 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-05 (f) — Modal scroll fixes: shared Modal, body scroll lock, always-reachable action bars
+- Did: NEW `src/components/ui/Modal.tsx` (overlay + viewport-capped panel + internally
+  scrolling ModalBody + pinned ModalFooter, Esc closes top-most modal only, optional
+  overlay-click close) and NEW `src/utils/scrollLock.ts` (ref-counted html/body scroll
+  lock with scrollbar compensation + `useBodyScrollLock(active)` hook; coexists with the
+  Sidebar's own lock). Refactored 22 hand-rolled overlays onto the shared Modal:
+  MembersView (add/edit member, CSV import, claim link, merge), UserManagementView
+  (delete confirm, add, edit, quick password, access diag), SquadView (player, contract,
+  fixture, injury), MerchOrdersView (proof viewer, reject, deliver, cancel, supplier
+  payment), ClubDocumentsView (upload), WebsiteCmsView (article + fixture editors),
+  TransactionsView + SearchReceiptView (delete confirms), public MerchandisePage order
+  sheet (Place order button now pinned). Print-styled modals kept their own DOM but
+  gained the scroll lock: ReceiptModal, ExpenseVoucherModal, ExecutiveReportModal,
+  WhatsAppShareModal, DashboardView delete confirm. Unused `X` imports removed.
+- Why: owner reported (1) on tall popups (e.g. editing a member's details) the bottom of
+  the form — the Save button — was unreachable; (2) while any modal was open the page
+  behind it scrolled badly (no scroll lock, scroll chaining).
+- Verified: `npx tsc --noEmit` clean; `npm test` **56/56**; `npm run build` OK and
+  `api/router.js` rebuilt (backend untouched — byte-level re-bundle only); grep confirms
+  only Modal.tsx itself + the 4 print modals + the Dashboard motion dialog keep raw
+  overlays, and all of them lock the body scroll now.
+- Deploy: frontend-only zip `basimbuzi-modal-scroll-fix.zip` → extract into the GitHub
+  Desktop clone → commit → push (Vercel auto-deploys). No DB, no env, no backend
+  changes; run nothing in Supabase.
+- Next: guest (non-member) merch ordering recommendation delivered in chat — awaiting
+  owner decision before building anything.
+
 ### 2026-12-05 (e) — Phase D BUILT: merch desk, 10 roles, club documents, squad, exec summary, privacy
 - Did: FULL build in one pass (owner asked for everything at once).
   BACKEND: merch order lifecycle (`merch_orders`/`merch_events`, MER-2026

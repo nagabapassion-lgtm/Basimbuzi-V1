@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
 import { readFileAsDataUrl } from '../constants/club';
 import { ClubDocument } from '../types';
+import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal';
 import { Download, FileText, Loader2, RefreshCw, Search, Trash2, Upload } from 'lucide-react';
 
 const CATEGORY_OPTIONS: Array<{ key: ClubDocument['category']; label: string }> = [
@@ -286,9 +287,8 @@ export const ClubDocumentsView: React.FC = () => {
 
       {/* Upload modal */}
       {showUpload && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setShowUpload(false)}>
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 space-y-4 max-h-[90vh] overflow-auto" onClick={e => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Upload a club document</h3>
+        <Modal onClose={() => setShowUpload(false)} title="Upload a club document" size="sm" closeOnOverlayClick>
+          <ModalBody className="p-6 space-y-4">
             <p className="text-xs text-slate-500 dark:text-slate-400">PDF, JPG or PNG up to 4 MB. Stored in a private bucket — only authorized officials can open it, and every download is logged.</p>
             <div className="space-y-3">
               <input
@@ -329,7 +329,8 @@ export const ClubDocumentsView: React.FC = () => {
               />
               {file && <div className="text-[11px] text-slate-500">Selected: {file.name} ({formatSize(file.size)})</div>}
             </div>
-            <div className="flex justify-end gap-2">
+            </ModalBody>
+            <ModalFooter className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowUpload(false)} className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">Cancel</button>
               <button
                 type="button"
@@ -340,9 +341,8 @@ export const ClubDocumentsView: React.FC = () => {
                 {uploadBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                 Upload
               </button>
-            </div>
-          </div>
-        </div>
+            </ModalFooter>
+        </Modal>
       )}
     </div>
   );

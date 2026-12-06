@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
 import { SquadInjury, SquadMatch, SquadPlayer } from '../types';
+import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal';
 import {
   Activity,
   CalendarDays,
@@ -521,9 +522,8 @@ export const SquadView: React.FC = () => {
 
       {/* Add player modal */}
       {showAddPlayer && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setShowAddPlayer(false)}>
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 space-y-4 max-h-[90vh] overflow-auto" onClick={e => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Add player to squad</h3>
+        <Modal onClose={() => setShowAddPlayer(false)} title="Add player to squad" size="sm" closeOnOverlayClick>
+          <ModalBody className="p-6 space-y-4">
             <div className="space-y-3">
               <input type="text" value={playerForm.fullName} onChange={e => setPlayerForm({ ...playerForm, fullName: e.target.value })} placeholder="Player full name *" className={inputCls} />
               <div className="grid grid-cols-2 gap-3">
@@ -536,7 +536,8 @@ export const SquadView: React.FC = () => {
               <input type="date" value={playerForm.dob} onChange={e => setPlayerForm({ ...playerForm, dob: e.target.value })} className={inputCls} />
               <input type="text" value={playerForm.memberId} onChange={e => setPlayerForm({ ...playerForm, memberId: e.target.value })} placeholder="Link a member ID (optional, e.g. SB-M-0042)" className={inputCls} />
             </div>
-            <div className="flex justify-end gap-2">
+            </ModalBody>
+            <ModalFooter className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowAddPlayer(false)} className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">Cancel</button>
               <button
                 type="button"
@@ -561,16 +562,14 @@ export const SquadView: React.FC = () => {
                 {busy === 'add-player' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                 Add player
               </button>
-            </div>
-          </div>
-        </div>
+            </ModalFooter>
+        </Modal>
       )}
 
       {/* Contract modal */}
       {contractFor && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setContractFor(null)}>
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 space-y-4 max-h-[90vh] overflow-auto" onClick={e => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Contract — {contractFor.fullName}</h3>
+        <Modal onClose={() => setContractFor(null)} title={`Contract — ${contractFor.fullName}`} size="sm" closeOnOverlayClick>
+          <ModalBody className="p-6 space-y-4">
             <div className="space-y-3">
               <select value={contractForm.kind} onChange={e => setContractForm({ ...contractForm, kind: e.target.value })} className={inputCls}>
                 <option value="SIGNING">Signing</option>
@@ -583,7 +582,8 @@ export const SquadView: React.FC = () => {
               <input type="date" value={contractForm.expiresOn} onChange={e => setContractForm({ ...contractForm, expiresOn: e.target.value })} className={inputCls} />
               <input type="text" value={contractForm.notes} onChange={e => setContractForm({ ...contractForm, notes: e.target.value })} placeholder="Notes (optional)" className={inputCls} />
             </div>
-            <div className="flex justify-end gap-2">
+            </ModalBody>
+            <ModalFooter className="flex justify-end gap-2">
               <button type="button" onClick={() => setContractFor(null)} className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">Cancel</button>
               <button
                 type="button"
@@ -604,16 +604,14 @@ export const SquadView: React.FC = () => {
                 {busy === 'add-contract' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                 Record contract
               </button>
-            </div>
-          </div>
-        </div>
+            </ModalFooter>
+        </Modal>
       )}
 
       {/* Add match modal */}
       {showAddMatch && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setShowAddMatch(false)}>
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 space-y-4 max-h-[90vh] overflow-auto" onClick={e => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">New gameweek fixture</h3>
+        <Modal onClose={() => setShowAddMatch(false)} title="New gameweek fixture" size="sm" closeOnOverlayClick>
+          <ModalBody className="p-6 space-y-4">
             <div className="space-y-3">
               <input type="text" value={matchForm.opponent} onChange={e => setMatchForm({ ...matchForm, opponent: e.target.value })} placeholder="Opponent *" className={inputCls} />
               <input type="text" value={matchForm.competition} onChange={e => setMatchForm({ ...matchForm, competition: e.target.value })} placeholder="Competition (e.g. NLL, Friendly)" className={inputCls} />
@@ -624,7 +622,8 @@ export const SquadView: React.FC = () => {
               <label className="block text-[11px] font-semibold text-slate-500">Kick-off</label>
               <input type="datetime-local" value={matchForm.kickoffAt} onChange={e => setMatchForm({ ...matchForm, kickoffAt: e.target.value })} className={inputCls} />
             </div>
-            <div className="flex justify-end gap-2">
+            </ModalBody>
+            <ModalFooter className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowAddMatch(false)} className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">Cancel</button>
               <button
                 type="button"
@@ -649,16 +648,14 @@ export const SquadView: React.FC = () => {
                 {busy === 'add-match' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                 Create fixture
               </button>
-            </div>
-          </div>
-        </div>
+            </ModalFooter>
+        </Modal>
       )}
 
       {/* Add injury modal */}
       {showAddInjury && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setShowAddInjury(false)}>
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 space-y-4 max-h-[90vh] overflow-auto" onClick={e => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Record injury</h3>
+        <Modal onClose={() => setShowAddInjury(false)} title="Record injury" size="sm" closeOnOverlayClick>
+          <ModalBody className="p-6 space-y-4">
             <div className="space-y-3">
               <select value={injuryForm.playerId} onChange={e => setInjuryForm({ ...injuryForm, playerId: e.target.value })} className={inputCls}>
                 <option value="">Select player…</option>
@@ -678,7 +675,8 @@ export const SquadView: React.FC = () => {
                 </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2">
+            </ModalBody>
+            <ModalFooter className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowAddInjury(false)} className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">Cancel</button>
               <button
                 type="button"
@@ -702,9 +700,8 @@ export const SquadView: React.FC = () => {
                 {busy === 'add-injury' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                 Record injury
               </button>
-            </div>
-          </div>
-        </div>
+            </ModalFooter>
+        </Modal>
       )}
     </div>
   );

@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
 import { MERCH_STATUS_META } from '../constants/club';
 import { MerchAnalytics, MerchOrder, MerchOrderStatus } from '../types';
+import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal';
 import {
   BadgeCheck,
   Ban,
@@ -446,27 +447,22 @@ export const MerchOrdersView: React.FC = () => {
 
       {/* Proof viewer modal */}
       {proofUrl && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setProofUrl(null)}>
-          <div className="max-w-3xl w-full max-h-[85vh] overflow-auto rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
-              <div className="text-sm font-bold text-slate-900 dark:text-white">Payment proof — {proofUrl.id}</div>
-              <button type="button" onClick={() => setProofUrl(null)} className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer">Close</button>
-            </div>
+        <Modal onClose={() => setProofUrl(null)} title={`Payment proof — ${proofUrl.id}`} size="2xl" closeOnOverlayClick>
+          <ModalBody className="p-4 space-y-3">
             {proofUrl.url.toLowerCase().includes('.pdf') ? (
               <iframe src={proofUrl.url} title="Payment proof" className="w-full h-[60vh] rounded-xl border border-slate-200 dark:border-slate-700" />
             ) : (
               <img src={proofUrl.url} alt={`Payment proof for ${proofUrl.id}`} className="w-full rounded-xl" />
             )}
             <p className="text-[11px] text-slate-400">Secure link expires in 5 minutes. Viewing is logged in the audit trail.</p>
-          </div>
-        </div>
+          </ModalBody>
+        </Modal>
       )}
 
       {/* Reject modal */}
       {rejectId && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setRejectId('')}>
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 space-y-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Reject payment proof — {rejectId}</h3>
+        <Modal onClose={() => setRejectId('')} title={`Reject payment proof — ${rejectId}`} size="sm" closeOnOverlayClick>
+          <ModalBody className="p-6 space-y-4">
             <p className="text-xs text-slate-500 dark:text-slate-400">The member will receive this reason by email and can re-upload a clearer screenshot.</p>
             <textarea
               value={rejectReason}
@@ -475,7 +471,8 @@ export const MerchOrdersView: React.FC = () => {
               placeholder="e.g. The screenshot is blurry / the amount does not match / no transaction ID visible"
               className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
             />
-            <div className="flex justify-end gap-2">
+            </ModalBody>
+            <ModalFooter className="flex justify-end gap-2">
               <button type="button" onClick={() => setRejectId('')} className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">Keep waiting</button>
               <button
                 type="button"
@@ -486,16 +483,14 @@ export const MerchOrdersView: React.FC = () => {
                 <XCircle className="w-3.5 h-3.5" />
                 Reject proof
               </button>
-            </div>
-          </div>
-        </div>
+            </ModalFooter>
+        </Modal>
       )}
 
       {/* Deliver modal */}
       {deliverId && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setDeliverId('')}>
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 space-y-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Confirm delivery — {deliverId}</h3>
+        <Modal onClose={() => setDeliverId('')} title={`Confirm delivery — ${deliverId}`} size="sm" closeOnOverlayClick>
+          <ModalBody className="p-6 space-y-4">
             <p className="text-xs text-slate-500 dark:text-slate-400">Only mark this after the kit has physically been handed to the member. This closes the order.</p>
             <input
               type="text"
@@ -504,7 +499,8 @@ export const MerchOrdersView: React.FC = () => {
               placeholder="Delivered to / handover note (optional)"
               className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
             />
-            <div className="flex justify-end gap-2">
+            </ModalBody>
+            <ModalFooter className="flex justify-end gap-2">
               <button type="button" onClick={() => setDeliverId('')} className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">Not yet</button>
               <button
                 type="button"
@@ -515,16 +511,14 @@ export const MerchOrdersView: React.FC = () => {
                 <Truck className="w-3.5 h-3.5" />
                 Confirm delivered
               </button>
-            </div>
-          </div>
-        </div>
+            </ModalFooter>
+        </Modal>
       )}
 
       {/* Cancel modal */}
       {cancelId && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setCancelId('')}>
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 space-y-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Cancel order — {cancelId}</h3>
+        <Modal onClose={() => setCancelId('')} title={`Cancel order — ${cancelId}`} size="sm" closeOnOverlayClick>
+          <ModalBody className="p-6 space-y-4">
             <p className="text-xs text-slate-500 dark:text-slate-400">
               If a receipt was already auto-issued for this order, reverse it manually in the ledger (delete or record a refund) after cancelling.
             </p>
@@ -535,7 +529,8 @@ export const MerchOrdersView: React.FC = () => {
               placeholder="Reason (required)"
               className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
             />
-            <div className="flex justify-end gap-2">
+            </ModalBody>
+            <ModalFooter className="flex justify-end gap-2">
               <button type="button" onClick={() => setCancelId('')} className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">Keep order</button>
               <button
                 type="button"
@@ -545,16 +540,14 @@ export const MerchOrdersView: React.FC = () => {
               >
                 Cancel order
               </button>
-            </div>
-          </div>
-        </div>
+            </ModalFooter>
+        </Modal>
       )}
 
       {/* Supplier payment modal */}
       {showSupplier && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setShowSupplier(false)}>
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 space-y-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Record supplier payment</h3>
+        <Modal onClose={() => setShowSupplier(false)} title="Record supplier payment" size="sm" closeOnOverlayClick>
+          <ModalBody className="p-6 space-y-4">
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Creates an expense voucher in the club ledger under <span className="font-semibold">Merchandise Production</span> — this is the "money out" in the merch margin above.
             </p>
@@ -598,7 +591,8 @@ export const MerchOrdersView: React.FC = () => {
                 className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
               />
             </div>
-            <div className="flex justify-end gap-2">
+            </ModalBody>
+            <ModalFooter className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowSupplier(false)} className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">Discard</button>
               <button
                 type="button"
@@ -609,9 +603,8 @@ export const MerchOrdersView: React.FC = () => {
                 {supplierBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Truck className="w-3.5 h-3.5" />}
                 Record payment
               </button>
-            </div>
-          </div>
-        </div>
+            </ModalFooter>
+        </Modal>
       )}
     </div>
   );

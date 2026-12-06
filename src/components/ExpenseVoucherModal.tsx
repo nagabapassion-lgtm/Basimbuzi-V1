@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import { Transaction, AppSettings } from '../types';
 import { HARDCODED_LOGO_URL } from '../assets/brandLogo';
 import { printReceiptElement, downloadReceiptImage } from '../utils/printReceipt';
@@ -31,6 +32,8 @@ export const ExpenseVoucherModal: React.FC<ExpenseVoucherModalProps> = ({
 }) => {
   const [isPrinting, setIsPrinting] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+
+  useBodyScrollLock(Boolean(voucher));
 
   if (!voucher) return null;
 

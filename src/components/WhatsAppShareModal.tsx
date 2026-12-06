@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useBodyScrollLock } from '../utils/scrollLock';
 import { Transaction, AppSettings } from '../types';
 import { 
   renderReceiptToImage, 
@@ -48,6 +49,8 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
   const [copiedText, setCopiedText] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const [showFullPreview, setShowFullPreview] = useState(false);
+
+  useBodyScrollLock(true);
 
   const message = generateWhatsAppMessage(receipt, settings);
   const cleanPhone = formatWhatsAppPhoneNumber(phoneNumber);

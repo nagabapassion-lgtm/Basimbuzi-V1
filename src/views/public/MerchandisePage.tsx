@@ -6,6 +6,7 @@ import {
   publicSiteService
 } from '../../services/publicSiteService';
 import { MERCH_STATUS_META, readFileAsDataUrl } from '../../constants/club';
+import { Modal, ModalBody, ModalFooter } from '../../components/ui/Modal';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -15,8 +16,7 @@ import {
   Mail,
   ShoppingBag,
   ShieldCheck,
-  Upload,
-  X
+  Upload
 } from 'lucide-react';
 
 interface MerchandisePageProps {
@@ -477,21 +477,15 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
 
       {/* ORDER FLOW MODAL (sign-in → order sheet → success) */}
       {orderItem && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4 overflow-y-auto" onClick={closeOrderFlow}>
-          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 p-6 sm:p-8 space-y-5 my-8" onClick={e => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-extrabold text-slate-950 dark:text-white">
-                  {successOrder ? 'Order placed' : `Order: ${orderItem.name}`}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {formatUgx(orderItem.priceUgx)} · Size {selectedSizes[orderItem.id] || sizes[0]}
-                </p>
-              </div>
-              <button type="button" onClick={closeOrderFlow} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer" aria-label="Close">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        <Modal
+          onClose={closeOrderFlow}
+          title={successOrder ? 'Order placed' : `Order: ${orderItem.name}`}
+          size="md"
+        >
+          <ModalBody className="p-6 sm:p-8 space-y-5">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {formatUgx(orderItem.priceUgx)} · Size {selectedSizes[orderItem.id] || sizes[0]}
+            </p>
 
             {successOrder ? (
               <div className="space-y-4">
@@ -654,20 +648,24 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
                 </label>
 
                 {orderError && <div className="text-xs font-semibold text-red-600 dark:text-red-400">{orderError}</div>}
-
-                <button
-                  type="button"
-                  disabled={orderBusy}
-                  onClick={submitOrder}
-                  className="w-full py-3 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer inline-flex items-center justify-center gap-2"
-                >
-                  {orderBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingBag className="w-4 h-4" />}
-                  {orderBusy ? 'Placing order…' : `Place order — ${formatUgx(orderItem.priceUgx)}`}
-                </button>
               </div>
             )}
-          </div>
-        </div>
+          </ModalBody>
+
+          {!successOrder && session && (
+            <ModalFooter>
+              <button
+                type="button"
+                disabled={orderBusy}
+                onClick={submitOrder}
+                className="w-full py-3 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer inline-flex items-center justify-center gap-2"
+              >
+                {orderBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingBag className="w-4 h-4" />}
+                {orderBusy ? 'Placing order…' : `Place order — ${formatUgx(orderItem.priceUgx)}`}
+              </button>
+            </ModalFooter>
+          )}
+        </Modal>
       )}
     </main>
   );
