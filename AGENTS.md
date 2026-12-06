@@ -208,6 +208,23 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-06 — Added separate public News and About pages
+- Did: added dedicated `/news` and `/about` routes and pages; the About page
+  includes the Join Club inquiry form. Updated public navigation and Join Club
+  links, removed the “Official Supporter Hub” hero eyebrow and tightened the
+  hero top spacing, simplified the Fixtures & Results and Official Merchandise
+  cards, and removed the home-page member login card. Member login remains
+  available from the navigation and hero. No backend or database changes.
+- Why: owner requested distinct public pages, a combined About/Join Club
+  destination, and a cleaner home page.
+- Verified: browser preview confirmed News, About, Fixtures, and home routes;
+  verified three news cards, the About inquiry form, no hero eyebrow, and no
+  member login card. `npm.cmd run lint` passed, `npm.cmd test` passed 67/67,
+  `npm.cmd run build` passed (with the existing large-chunk warning), and
+  `git diff --check` passed.
+- Deploy: no push or deploy. Local frontend changes only.
+- Next: owner can preview locally and push after review.
+
 ### 2026-12-07 (h) — Guest ordering WITHOUT order search (privacy) + staff self-set passwords
 - Did: SYNCED to the owner's GitHub state first (17 new commits since the last
   zip: PrivacyPage, the reusable Modal + scroll lock from (f) applied as

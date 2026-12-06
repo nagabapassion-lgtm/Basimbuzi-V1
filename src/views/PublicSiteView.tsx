@@ -12,6 +12,8 @@ import { openWhatsAppChat } from '../utils/whatsappReceipt';
 import { FixturesPage } from './public/FixturesPage';
 import { MerchandisePage } from './public/MerchandisePage';
 import { MemberPortalPage } from './public/MemberPortalPage';
+import { NewsPage } from './public/NewsPage';
+import { AboutPage } from './public/AboutPage';
 import {
   ArrowLeft,
   ArrowRight,
@@ -39,6 +41,8 @@ interface PublicSiteViewProps {
 
 type PublicPageRoute =
   | { page: 'home' }
+  | { page: 'news' }
+  | { page: 'about' }
   | { page: 'news-detail'; articleId: string }
   | { page: 'fixtures' }
   | { page: 'merchandise' }
@@ -59,6 +63,12 @@ const getPublicRouteFromPath = (): PublicPageRoute => {
   const newsMatch = path.match(/^\/news\/([^/]+)$/i);
   if (newsMatch) {
     return { page: 'news-detail', articleId: decodeURIComponent(newsMatch[1]) };
+  }
+  if (/^\/news$/i.test(path)) {
+    return { page: 'news' };
+  }
+  if (/^\/about$/i.test(path)) {
+    return { page: 'about' };
   }
   if (/^\/fixtures$/i.test(path)) {
     return { page: 'fixtures' };
@@ -171,6 +181,10 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
     const clubName = orgProfile.organizationName || 'SC Basimbuzi';
     if (route.page === 'news-detail' && activeArticle) {
       document.title = `${activeArticle.title} | ${clubName}`;
+    } else if (route.page === 'news') {
+      document.title = `News | ${clubName}`;
+    } else if (route.page === 'about') {
+      document.title = `About & Join | ${clubName}`;
     } else if (route.page === 'fixtures') {
       document.title = `Fixtures & Results | ${clubName}`;
     } else if (route.page === 'merchandise') {
@@ -178,7 +192,7 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
     } else if (route.page === 'me') {
       document.title = `Me — Member Login | ${clubName}`;
     } else {
-      document.title = `${clubName} — Official Club News, Fixtures & Supporter Hub`;
+      document.title = `${clubName} — Official Club Website`;
     }
   }, [orgProfile.organizationName, route, activeArticle]);
 
@@ -234,14 +248,6 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
 
   const openArticlePage = (article: ClubNewsPost) => {
     navigateToPublicPath(`/news/${encodeURIComponent(article.id)}`);
-  };
-
-  const handleNavSectionClick = (e: React.MouseEvent<HTMLAnchorElement>, sectionId: string) => {
-    setMobileMenuOpen(false);
-    if (route.page !== 'home') {
-      e.preventDefault();
-      navigateToPublicPath('/', sectionId);
-    }
   };
 
   const handleCopyArticle = async (article: ClubNewsPost) => {
@@ -333,9 +339,14 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
           {/* Zone 2: Clean Single-Line Text Navigation Links */}
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
             <a
-              href="/#news"
-              onClick={e => handleNavSectionClick(e, 'news')}
-              className="hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              href="/news"
+              onClick={e => {
+                e.preventDefault();
+                navigateToPublicPath('/news');
+              }}
+              className={`hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
+                route.page === 'news' || route.page === 'news-detail' ? 'text-blue-700 dark:text-blue-400 font-semibold' : ''
+              }`}
             >
               News
             </a>
@@ -352,9 +363,14 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
               Fixtures
             </a>
             <a
-              href="/#about"
-              onClick={e => handleNavSectionClick(e, 'about')}
-              className="hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              href="/about"
+              onClick={e => {
+                e.preventDefault();
+                navigateToPublicPath('/about');
+              }}
+              className={`hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
+                route.page === 'about' ? 'text-blue-700 dark:text-blue-400 font-semibold' : ''
+              }`}
             >
               About
             </a>
@@ -371,8 +387,11 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
               Merchandise
             </a>
             <a
-              href="/#join-club"
-              onClick={e => handleNavSectionClick(e, 'join-club')}
+              href="/about#join-club"
+              onClick={e => {
+                e.preventDefault();
+                navigateToPublicPath('/about#join-club', 'join-club');
+              }}
               className="hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               Join Club
@@ -412,8 +431,11 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
         {mobileMenuOpen && (
           <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-3 space-y-1">
             <a
-              href="/#news"
-              onClick={e => handleNavSectionClick(e, 'news')}
+              href="/news"
+              onClick={e => {
+                e.preventDefault();
+                navigateToPublicPath('/news');
+              }}
               className="block py-2.5 px-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400"
             >
               News
@@ -429,8 +451,11 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
               Fixtures &amp; Results
             </a>
             <a
-              href="/#about"
-              onClick={e => handleNavSectionClick(e, 'about')}
+              href="/about"
+              onClick={e => {
+                e.preventDefault();
+                navigateToPublicPath('/about');
+              }}
               className="block py-2.5 px-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400"
             >
               About Club
@@ -446,8 +471,11 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
               Merchandise
             </a>
             <a
-              href="/#join-club"
-              onClick={e => handleNavSectionClick(e, 'join-club')}
+              href="/about#join-club"
+              onClick={e => {
+                e.preventDefault();
+                navigateToPublicPath('/about#join-club', 'join-club');
+              }}
               className="block py-2.5 px-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400"
             >
               Join Club
@@ -467,13 +495,33 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
       </header>
 
       <div className="flex-1">
+        {route.page === 'news' && (
+          <NewsPage
+            articles={filteredNews}
+            isLoading={isLoadingSite}
+            category={newsCategory}
+            onCategoryChange={setNewsCategory}
+            onOpenArticle={openArticlePage}
+            formatDate={formatReadableDate}
+          />
+        )}
+
+        {route.page === 'about' && (
+          <AboutPage
+            clubName={clubName}
+            aboutTitle={siteContent.aboutTitle}
+            aboutText={siteContent.aboutText}
+            organization={orgProfile}
+          />
+        )}
+
         {/* ROUTE 1: DEDICATED FIXTURES PAGE (/fixtures) */}
         {route.page === 'fixtures' && (
           <FixturesPage
             clubName={clubName}
             fixtures={siteContent.fixtures || []}
             onBackHome={() => navigateToPublicPath('/')}
-            onGoJoinClub={() => navigateToPublicPath('/', 'join-club')}
+            onGoJoinClub={() => navigateToPublicPath('/about#join-club', 'join-club')}
           />
         )}
 
@@ -504,7 +552,7 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
           <main className="max-w-4xl mx-auto px-4 sm:px-8 py-10 sm:py-14">
             <button
               type="button"
-              onClick={() => navigateToPublicPath('/', 'news')}
+              onClick={() => navigateToPublicPath('/news')}
               className="inline-flex items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline mb-8 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -522,7 +570,7 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
                 </p>
                 <button
                   type="button"
-                  onClick={() => navigateToPublicPath('/', 'news')}
+                  onClick={() => navigateToPublicPath('/news')}
                   className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
                 >
                   Return to Club News
@@ -590,7 +638,7 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
 
                     <button
                       type="button"
-                      onClick={() => navigateToPublicPath('/', 'news')}
+                      onClick={() => navigateToPublicPath('/news')}
                       className="text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
                     >
                       Browse All News
@@ -642,15 +690,11 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
         {route.page === 'home' && (
           <main id="top">
             {/* 1. HERO SECTION (Asymmetric 2-Column Editorial Split + Next Match Spotlight) */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-8 pt-10 pb-8 lg:pt-14 lg:pb-10">
+            <section className="max-w-7xl mx-auto px-4 sm:px-8 pt-6 pb-8 lg:pt-8 lg:pb-10">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
                 {/* Left Proposition */}
                 <div className="lg:col-span-6 flex flex-col justify-between py-2">
-                  <div className="space-y-5">
-                    <p className="text-xs font-semibold tracking-wide text-blue-700 dark:text-blue-400">
-                      Official Supporter Hub · Est. {siteContent.clubFoundedYear || '2018'}
-                    </p>
-
+                  <div className="space-y-4">
                     <h1
                       className="font-extrabold tracking-tight text-slate-950 dark:text-white leading-[1.08] text-balance"
                       style={{ fontSize: 'clamp(2.25rem, 4vw, 3.65rem)' }}
@@ -675,8 +719,11 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
                     </button>
 
                     <a
-                      href="/#join-club"
-                      onClick={e => handleNavSectionClick(e, 'join-club')}
+                      href="/about#join-club"
+                      onClick={e => {
+                        e.preventDefault();
+                        navigateToPublicPath('/about#join-club', 'join-club');
+                      }}
                       className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
                     >
                       <span>Join {clubName}</span>
@@ -904,70 +951,39 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
               </div>
             </section>
 
-            {/* 3. DEDICATED CLUB SECTIONS DIRECTORY (Fixtures, Merchandise, Member Portal) */}
+            {/* 3. DEDICATED CLUB SECTIONS DIRECTORY */}
             <section className="border-t border-slate-200 dark:border-slate-800 py-14 sm:py-16">
-              <div className="max-w-7xl mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="max-w-5xl mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-2 gap-6">
                 <button
                   type="button"
                   onClick={() => navigateToPublicPath('/fixtures')}
-                  className="text-left group border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-6 sm:p-7 hover:border-blue-300 dark:hover:border-blue-700 transition-colors flex flex-col justify-between gap-4 cursor-pointer"
+                  className="text-left group border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-5 sm:p-6 hover:border-blue-300 dark:hover:border-blue-700 transition-colors flex items-center justify-between gap-4 cursor-pointer"
                 >
-                  <div className="space-y-3">
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-700 dark:text-blue-300">
+                  <div className="flex items-center gap-4">
+                    <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-700 dark:text-blue-300 shrink-0">
                       <Trophy className="w-5 h-5" />
                     </div>
                     <h3 className="text-lg font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400">
                       Fixtures &amp; Results
                     </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                      View upcoming match kickoff times, competition filters, venues, and full-time scorelines.
-                    </p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400">
-                    Open Matchday Center <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
+                  <ArrowRight className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => navigateToPublicPath('/merchandise')}
-                  className="text-left group border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-6 sm:p-7 hover:border-blue-300 dark:hover:border-blue-700 transition-colors flex flex-col justify-between gap-4 cursor-pointer"
+                  className="text-left group border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-5 sm:p-6 hover:border-blue-300 dark:hover:border-blue-700 transition-colors flex items-center justify-between gap-4 cursor-pointer"
                 >
-                  <div className="space-y-3">
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-700 dark:text-blue-300">
+                  <div className="flex items-center gap-4">
+                    <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-700 dark:text-blue-300 shrink-0">
                       <ShoppingBag className="w-5 h-5" />
                     </div>
                     <h3 className="text-lg font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400">
                       Official Merchandise
                     </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                      Browse official {clubName} jerseys and supporter gear with sizes and direct WhatsApp ordering.
-                    </p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400">
-                    Visit Club Store <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => navigateToPublicPath('/me')}
-                  className="text-left group border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-6 sm:p-7 hover:border-blue-300 dark:hover:border-blue-700 transition-colors flex flex-col justify-between gap-4 cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-700 dark:text-blue-300">
-                      <Lock className="w-5 h-5" />
-                    </div>
-                    <h3 className="text-lg font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400">
-                      Me · Member Login
-                    </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                      Registered members sign in securely by email code to check contributions, balance, and personal receipts.
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400">
-                    Sign In to My Account <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
+                  <ArrowRight className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
                 </button>
               </div>
             </section>
