@@ -240,7 +240,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToPublicSite }) => {
       <div className="absolute bottom-0 -right-40 w-96 h-96 bg-indigo-500/10 dark:bg-indigo-600/15 rounded-full blur-3xl pointer-events-none" />
 
       {/* Top Header with Brand and Controls */}
-      <header className="w-full px-6 py-4 flex items-center justify-between max-w-7xl mx-auto border-b border-slate-200/60 dark:border-slate-800/60 relative z-10 backdrop-blur-sm">
+      <header className="w-full px-6 py-4 max-[360px]:py-3 flex items-center justify-between max-w-7xl mx-auto border-b border-slate-200/60 dark:border-slate-800/60 relative z-10 backdrop-blur-sm">
         <div className="flex items-center gap-3">
           <img 
             src={settings.logoUrl || HARDCODED_LOGO_URL} 
@@ -284,8 +284,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToPublicSite }) => {
       </header>
 
       {/* Main Centered Login Form */}
-      <main className="flex-1 flex items-center justify-center px-4 py-4 sm:py-5 relative z-10">
+      <main className="flex-1 flex items-center justify-center px-4 py-4 sm:py-5 max-[360px]:px-2 max-[360px]:py-2 relative z-10">
         <div className="w-full max-w-md">
+          <div className="w-full rounded-3xl border border-white/70 dark:border-slate-700/60 bg-white/35 dark:bg-slate-900/35 backdrop-blur-2xl shadow-xl shadow-slate-900/5 dark:shadow-black/10 p-6 sm:p-8 max-[360px]:p-3 transition-all">
           {/* Header Title */}
           <div className="text-center mb-6">
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
@@ -565,11 +566,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToPublicSite }) => {
               </>
             )}
 
+          </div>
         </div>
       </main>
 
       {/* Footer */}
-      <footer className="w-full py-3 sm:py-4 px-4 text-center text-xs text-slate-600 dark:text-slate-400 border-t border-slate-300/80 dark:border-slate-800/80 relative z-10 backdrop-blur-sm flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+      <footer className="w-full py-3 sm:py-4 max-[360px]:py-2 px-4 text-center text-xs text-slate-600 dark:text-slate-400 border-t border-slate-300/80 dark:border-slate-800/80 relative z-10 backdrop-blur-sm flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
         <span>&copy; {new Date().getFullYear()} SC Basimbuzi. All rights reserved.</span>
         <a
           href="/privacy"

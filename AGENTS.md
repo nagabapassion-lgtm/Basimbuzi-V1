@@ -199,6 +199,19 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-06 — Restored glass login panel
+- Did: restored the login form's card-sized layout as a translucent, blurred
+  glass panel in `src/views/LoginView.tsx`; added compact spacing below 360px
+  to keep narrow screens usable. Login behavior is unchanged.
+- Why: owner clarified that the login content should stay in the card's
+  original space and the card should be glass rather than removed.
+- Verified: browser preview showed the glass panel; password and OTP views
+  have no vertical overflow at 208x624, 320x568, 375x667, and 893x623;
+  `npm.cmd run lint` passed, `npm.cmd test` passed 56/56, and
+  `git diff --check` passed.
+- Deploy: no push or deploy. Local frontend changes only.
+- Next: owner can push after review.
+
 ### 2026-12-06 — Adjusted subtle login background
 - Did: darkened the light-theme login background to a soft slate-blue gradient
   so the existing ambient color glows read clearly; kept the dark theme and
