@@ -513,7 +513,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToPublicSite }) => {
                         {otpDigits.map((digit, index) => (
                           <input
                             key={index}
-                            ref={el => (digitInputRefs.current[index] = el)}
+                            ref={el => {
+                              digitInputRefs.current[index] = el;
+                            }}
                             type="text"
                             inputMode="numeric"
                             pattern="[0-9]*"

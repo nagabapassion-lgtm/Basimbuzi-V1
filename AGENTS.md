@@ -199,6 +199,18 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-06 — Added missing React typings and resolved TS diagnostics
+- Did: added `@types/react` / `@types/react-dom` to `package.json` and `bun.lock`;
+  explicitly typed motion variants in DashboardView and GenerateReceiptView;
+  made the OTP input ref callback return void.
+- Why: VS Code reported missing `react` and `react/jsx-runtime` declarations,
+  leading to hundreds of cascading JSX errors. Installing the declarations
+  exposed animation variant and ref callback typing errors that were also fixed.
+- Verified: `npm.cmd run lint` passed, `npm.cmd test` passed 56/56,
+  `npm.cmd run build` passed, and generated-router smoke tests passed 9/9.
+- Deploy: standard commit/push; no database or environment changes.
+- Next: reload the VS Code TypeScript server if stale diagnostics remain.
+
 ### 2026-12-05 (f) — Modal scroll fixes: shared Modal, body scroll lock, always-reachable action bars
 - Did: NEW `src/components/ui/Modal.tsx` (overlay + viewport-capped panel + internally
   scrolling ModalBody + pinned ModalFooter, Esc closes top-most modal only, optional

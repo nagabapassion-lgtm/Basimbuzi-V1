@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, type Variants } from 'motion/react';
 import { useApp } from '../context/AppContext';
 import { compareTransactions } from '../utils/ledgerReconciliation';
 import { useBodyScrollLock } from '../utils/scrollLock';
@@ -38,7 +38,7 @@ import {
 } from 'recharts';
 
 // Container variant: dives in (fades in and slides up y: 20 -> y: 0) and staggers sections
-const mainContainerVariants = {
+const mainContainerVariants: Variants = {
   hidden: { opacity: 0, y: 20 },
   show: {
     opacity: 1,
@@ -53,7 +53,7 @@ const mainContainerVariants = {
 };
 
 // Item variant for cards and major sections
-const itemVariants = {
+const itemVariants: Variants = {
   hidden: { opacity: 0, y: 16 },
   show: {
     opacity: 1,
@@ -67,7 +67,7 @@ const itemVariants = {
 };
 
 // Waterfall container for mapped list items
-const waterfallContainerVariants = {
+const waterfallContainerVariants: Variants = {
   hidden: { opacity: 0 },
   show: {
     opacity: 1,
@@ -79,7 +79,7 @@ const waterfallContainerVariants = {
 };
 
 // Waterfall row variant
-const waterfallRowVariants = {
+const waterfallRowVariants: Variants = {
   hidden: { opacity: 0, x: -10 },
   show: {
     opacity: 1,

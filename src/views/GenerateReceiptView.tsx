@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, type Variants } from 'motion/react';
 import { useApp } from '../context/AppContext';
 import { isValidEmail, isValidPhone, isValidAmount } from '../utils/security';
 import { isStaffOrPlaceholderEmail } from '../utils/ledgerReconciliation';
@@ -50,7 +50,7 @@ const QUICK_EXPENSE_AMOUNTS = [
   { label: '2M', value: 2000000 }
 ];
 
-const slideVariants = {
+const slideVariants: Variants = {
   enter: (direction: number) => ({
     x: direction > 0 ? 60 : -60,
     opacity: 0,
