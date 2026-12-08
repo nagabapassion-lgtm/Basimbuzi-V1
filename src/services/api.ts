@@ -198,7 +198,7 @@ class ApiClient {
 
   public async refreshConnection(): Promise<boolean> {
     const health = await safeFetchJson<any>('/api/health');
-    return Boolean(health && health.success);
+    return Boolean(health && health.success && health.status === 'ok');
   }
 
   public async syncSharedConfigAndUsers(force: boolean = false): Promise<void> {

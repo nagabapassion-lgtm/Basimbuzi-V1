@@ -10,8 +10,6 @@ import {
   Users, 
   Settings as SettingsIcon, 
   History, 
-  CloudCheck, 
-  CloudOff, 
   LogOut, 
   X, 
   Sun, 
@@ -151,15 +149,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onOpenPublicS
           </button>
         </div>
 
-        {/* Live Backend Connection Indicator */}
-        <div className="px-5 py-2.5 bg-slate-950/60 border-b border-white/5 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-xs shadow-emerald-400/50" />
-            <span className="text-slate-300 font-medium flex items-center gap-1">
-              <CloudCheck className="w-3.5 h-3.5 text-emerald-400" />
-              Live Database Connected
-            </span>
-          </div>
+        {/* Backend connection status */}
+        <div
+          className="px-5 py-2.5 bg-slate-950/60 border-b border-white/5 flex items-center text-xs"
+          role="status"
+          aria-label={isLiveBackend ? 'Backend connected' : 'Backend disconnected'}
+          title={isLiveBackend ? 'Backend connected' : 'Backend disconnected'}
+        >
+          <span className={`w-2 h-2 rounded-full animate-pulse ${
+            isLiveBackend
+              ? 'bg-emerald-400 shadow-xs shadow-emerald-400/50'
+              : 'bg-red-500 shadow-xs shadow-red-500/60'
+          }`} />
         </div>
 
         {/* Navigation Items - Clean high-performance tabs */}

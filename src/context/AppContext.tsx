@@ -218,7 +218,39 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return api.getPayersFromTransactions(transactions, members);
   }, [transactions, members]);
   
-  const [isLiveBackend, setIsLiveBackend] = useState<boolean>(api.isConnectedToLiveBackend());
+  const [isLiveBackend, setIsLiveBackend] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    let isChecking = false;
+
+    const checkBackendConnection = async () => {
+      if (isChecking) return;
+      isChecking = true;
+      const connected = await api.refreshConnection();
+      isChecking = false;
+      if (isMounted) setIsLiveBackend(connected);
+    };
+
+    void checkBackendConnection();
+    const intervalId = window.setInterval(() => {
+      void checkBackendConnection();
+    }, 60_000);
+    const handleOnline = () => {
+      void checkBackendConnection();
+    };
+    const handleOffline = () => setIsLiveBackend(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      isMounted = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   const [selectedReceipt, setSelectedReceipt] = useState<Transaction | null>(null);
   const [lastGeneratedReceipt, setLastGeneratedReceipt] = useState<Transaction | null>(null);
@@ -501,7 +533,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           await api.syncSharedConfigAndUsers();
         }
         if (isMounted) {
-          setIsLiveBackend(api.isConnectedToLiveBackend());
           const syncedSettings = api.getStoredSettings();
           setSettings(prev => ({
             ...prev,

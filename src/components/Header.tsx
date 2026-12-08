@@ -5,8 +5,6 @@ import {
   Menu, 
   RotateCw, 
   PlusCircle, 
-  CheckCircle2,
-  AlertTriangle,
   ExternalLink
 } from 'lucide-react';
 
@@ -21,7 +19,6 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onOpenPublicSit
     setActiveTab, 
     refreshData, 
     isLoading, 
-    isLiveBackend, 
     settings,
     setLastGeneratedReceipt,
     currentUser,
@@ -86,25 +83,6 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onOpenPublicSit
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
-        {/* Connection status badge */}
-        <div className={`hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
-          isLiveBackend 
-            ? 'bg-blue-50/80 dark:bg-blue-950/50 border-blue-200/80 dark:border-blue-800 text-blue-700 dark:text-blue-300' 
-            : 'bg-amber-50/80 dark:bg-amber-950/50 border-amber-200/80 dark:border-amber-800 text-amber-700 dark:text-amber-300'
-        }`}>
-          {isLiveBackend ? (
-            <>
-              <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Live Cloud Backend</span>
-            </>
-          ) : (
-            <>
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>Sandbox Storage</span>
-            </>
-          )}
-        </div>
-
         {/* Refresh button */}
         <button
           id="btn-header-refresh"

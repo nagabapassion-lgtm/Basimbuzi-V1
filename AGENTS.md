@@ -208,6 +208,18 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-09 — Removed admin backend labels; retained status dot
+- Did: removed the backend status badge from the admin header and the
+  connection text/icon from the sidebar. The sidebar keeps its glowing status
+  dot, now green when `/api/health` reports healthy and red otherwise; checks
+  run at startup, every 60 seconds, and after the browser comes back online.
+- Why: owner wanted a cleaner admin header and popup menu without losing the
+  at-a-glance connection indicator.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 67/67;
+  `git diff --check` passed.
+- Deploy: no push or deploy. Frontend and session-log changes only.
+- Next: owner can preview and push when ready.
+
 ### 2026-12-08 — Slightly enlarged Home fixture team names
 - Did: increased both team names on the Home fixture/result card from 12px to
   13px and explicitly applied the sans font utility.
