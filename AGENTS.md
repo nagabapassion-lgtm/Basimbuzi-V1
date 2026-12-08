@@ -208,6 +208,16 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-08 — Added email filter to Members directory; deferred AI assistant idea
+- Did: added a Members directory filter for members with a non-blank email and
+  recorded the requested AI helper idea under §8 for future discussion.
+- Why: owner wants to quickly find members who can be contacted by email and
+  to defer the AI assistant proposal until they ask to revisit it.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 67/67;
+  `git diff --check` passed.
+- Deploy: no push or deploy. Frontend and documentation changes only.
+- Next: AI helper remains deferred until the owner asks to revisit it.
+
 ### 2026-12-06 — Added separate public News and About pages
 - Did: added dedicated `/news` and `/about` routes and pages; the About page
   includes the Join Club inquiry form. Updated public navigation and Join Club
@@ -679,3 +689,13 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 - Verified: `/api/health` all layers ok; 4 accounts log in.
 - Deploy: pushed by owner via GitHub Desktop.
 - Next: see 2026-11-26 entry.
+
+## 8. Deferred ideas
+
+- **Admin AI helper (owner-requested, 2026-12-08):** revisit when the owner
+  asks. Desired scope: an assistant that can answer questions about transactions,
+  members, and the wider app. Initial recommendation was read-only, with
+  server-side allowlisted data tools, a dedicated permission flag, minimal data
+  sent to the model, and explicit human confirmation before any future changes.
+  Gemini was suggested for a synthetic-data prototype; review provider privacy,
+  retention, and pricing terms before sending real member or financial data.

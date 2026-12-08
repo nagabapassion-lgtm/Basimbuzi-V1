@@ -51,7 +51,13 @@ import {
   XCircle
 } from 'lucide-react';
 
-type FilterTab = 'ALL' | 'PENDING_APPROVALS' | 'INCOMPLETE' | 'MISSING_EMAIL' | 'COMPLETE';
+type FilterTab =
+  | 'ALL'
+  | 'PENDING_APPROVALS'
+  | 'INCOMPLETE'
+  | 'MISSING_EMAIL'
+  | 'HAS_EMAIL'
+  | 'COMPLETE';
 
 const PAGE_SIZE = 25;
 
@@ -108,6 +114,11 @@ export const MembersView: React.FC = () => {
   }, [loadDirectory]);
 
   const members = useMemo(() => directory?.members || [], [directory]);
+  const membersWithEmailCount = useMemo(
+    () => members.filter(member => Boolean(member.email?.trim())).length,
+    [members]
+  );
+  const missingEmailCount = members.length - membersWithEmailCount;
   const submissions = useMemo(() => directory?.submissions || [], [directory]);
   const pendingSubmissions = useMemo(
     () => submissions.filter(s => s.status === 'PENDING'),
@@ -118,7 +129,8 @@ export const MembersView: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     return members.filter(m => {
       if (filterTab === 'INCOMPLETE' && m.profileStatus !== 'INCOMPLETE') return false;
-      if (filterTab === 'MISSING_EMAIL' && m.email) return false;
+      if (filterTab === 'MISSING_EMAIL' && m.email?.trim()) return false;
+      if (filterTab === 'HAS_EMAIL' && !m.email?.trim()) return false;
       if (filterTab === 'COMPLETE' && m.profileStatus !== 'COMPLETE') return false;
       if (duesFilter !== 'ALL' && m.duesStatus !== duesFilter) return false;
 
@@ -408,7 +420,7 @@ export const MembersView: React.FC = () => {
         >
           <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Missing Email</div>
           <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">
-            {summary?.missingEmailCount ?? 0}
+            {missingEmailCount}
           </div>
           <div className="mt-2 text-[11px] text-blue-600 dark:text-blue-400 font-semibold">
             Click to filter & send WhatsApp update links →
@@ -444,7 +456,8 @@ export const MembersView: React.FC = () => {
               [
                 { id: 'ALL', label: `All (${members.length})` },
                 { id: 'INCOMPLETE', label: `Incomplete Details (${summary?.incompleteProfiles ?? 0})` },
-                { id: 'MISSING_EMAIL', label: `Missing Email (${summary?.missingEmailCount ?? 0})` },
+                { id: 'MISSING_EMAIL', label: `Missing Email (${missingEmailCount})` },
+                { id: 'HAS_EMAIL', label: `Has Email (${membersWithEmailCount})` },
                 { id: 'COMPLETE', label: `Complete (${summary?.completeProfiles ?? 0})` },
                 { id: 'PENDING_APPROVALS', label: `Pending Approvals (${pendingSubmissions.length})` }
               ] as Array<{ id: FilterTab; label: string }>
