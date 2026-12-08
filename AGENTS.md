@@ -208,6 +208,33 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-08 — Built the Home, Merchandise, About public-site layout
+- Did: updated `src/views/PublicSiteView.tsx` with Home, Merchandise, and
+  About as the primary navigation, a matchday hero, three latest-news cards,
+  and a compact About callout. Kept the existing dedicated pages and routes;
+  the Home fixture card now ignores past or invalid fixture dates.
+- Why: implement the approved public-site prototype using the existing
+  application styling and retain the established pages and flows.
+- Verified: TypeScript validation passed; tests passed 67/67; production build
+  passed with the existing large-chunk warning; generated-router smoke tests
+  passed 9/9. Browser-checked navigation, existing routes, and no horizontal
+  overflow at 320, 375, 768, and 1280px. Local API requests returned 401/500,
+  so live backend data was not validated in the preview.
+- Deploy: no push or deploy. Frontend and session-log changes only.
+- Next: owner can preview the updated public site before pushing.
+
+### 2026-12-08 — Reworked public-site prototype around Home, Merchandise, and About
+- Did: replaced the rejected layout prototype with
+  `prototypes/public-site-tabs-home-editorial-about.html`: Home as the default
+  tab, with separate Merchandise and About tabs. Matchday details and news
+  highlights remain on Home. Production website components were not changed.
+- Why: owner clarified the desired top-level sections and where merchandise
+  should appear; Editorial is not a top-level tab.
+- Verified: browser-tested tab switching at desktop and 375px mobile widths;
+  no horizontal overflow.
+- Deploy: no push or deploy. Standalone prototype only.
+- Next: owner reviews the revised navigation before the live site is changed.
+
 ### 2026-12-08 — Added email filter to Members directory; deferred AI assistant idea
 - Did: added a Members directory filter for members with a non-blank email and
   recorded the requested AI helper idea under §8 for future discussion.

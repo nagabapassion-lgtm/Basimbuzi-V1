@@ -7,7 +7,7 @@ import {
   PublicOrgProfile,
   publicSiteService
 } from '../services/publicSiteService';
-import { ClubNewsPost, NewsCategory, PublicSiteContent, SupporterInquiry } from '../types';
+import { ClubNewsPost, NewsCategory, PublicSiteContent } from '../types';
 import { openWhatsAppChat } from '../utils/whatsappReceipt';
 import { FixturesPage } from './public/FixturesPage';
 import { MerchandisePage } from './public/MerchandisePage';
@@ -18,19 +18,14 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
-  CheckCircle2,
   Copy,
   Lock,
-  Mail,
   MapPin,
   Menu,
   Moon,
   Newspaper,
-  Phone,
   Share2,
-  ShoppingBag,
   Sun,
-  Trophy,
   User,
   X
 } from 'lucide-react';
@@ -119,17 +114,6 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
     } catch {}
   }, [newsCategory]);
 
-  // Join Club Inquiry Form
-  const [inquiryName, setInquiryName] = useState('');
-  const [inquiryPhone, setInquiryPhone] = useState('');
-  const [inquiryEmail, setInquiryEmail] = useState('');
-  const [inquiryInterest, setInquiryInterest] = useState<SupporterInquiry['interest']>('Membership');
-  const [inquiryMessage, setInquiryMessage] = useState('');
-  const [inquiryConsent, setInquiryConsent] = useState(false);
-  const [inquirySubmitting, setInquirySubmitting] = useState(false);
-  const [inquiryError, setInquiryError] = useState<string | null>(null);
-  const [inquirySuccess, setInquirySuccess] = useState(false);
-
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -201,22 +185,18 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
     return publishedNews.filter(n => n.category === newsCategory);
   }, [publishedNews, newsCategory]);
 
-  const leadArticle = useMemo(() => {
-    return filteredNews.find(n => n.featured) || filteredNews[0] || null;
-  }, [filteredNews]);
-
-  const secondaryArticles = useMemo(() => {
-    if (!leadArticle) return [];
-    return filteredNews.filter(n => n.id !== leadArticle.id);
-  }, [filteredNews, leadArticle]);
-
   const upcomingFixtures = useMemo(() => {
     return (siteContent.fixtures || [])
       .filter(f => f.status === 'UPCOMING' || f.status === 'POSTPONED')
       .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   }, [siteContent.fixtures]);
 
-  const nextMatch = upcomingFixtures[0] || null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const nextMatch = upcomingFixtures.find(f => {
+    const date = new Date(`${f.date}T00:00:00`);
+    return !Number.isNaN(date.getTime()) && date >= today;
+  }) || null;
 
   const formatReadableDate = (dateStr?: string) => {
     if (!dateStr) return '';
@@ -272,51 +252,18 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
     openWhatsAppChat('', msg);
   };
 
-  const handleSubmitInquiry = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setInquiryError(null);
-    setInquirySuccess(false);
-
-    if (inquiryName.trim().length < 2) {
-      setInquiryError('Please enter your full name.');
-      return;
-    }
-    if (inquiryPhone.trim().length < 7) {
-      setInquiryError('Please enter a valid phone or WhatsApp number.');
-      return;
-    }
-
-    setInquirySubmitting(true);
-    const res = await publicSiteService.submitInquiry({
-      fullName: inquiryName.trim(),
-      phone: inquiryPhone.trim(),
-      email: inquiryEmail.trim(),
-      interest: inquiryInterest,
-      message: inquiryMessage.trim(),
-      consentAccepted: inquiryConsent
-    });
-    setInquirySubmitting(false);
-
-    if (res.success) {
-      setInquirySuccess(true);
-      setInquiryName('');
-      setInquiryPhone('');
-      setInquiryEmail('');
-      setInquiryMessage('');
-    } else {
-      setInquiryError(res.error || 'Could not submit inquiry. Please try again.');
-    }
-  };
-
   const clubName = orgProfile.organizationName || 'SC Basimbuzi';
   const clubLogo = orgProfile.logoUrl || HARDCODED_LOGO_URL;
+  const isHomeTab =
+    route.page === 'home' ||
+    route.page === 'news' ||
+    route.page === 'news-detail' ||
+    route.page === 'fixtures';
 
   return (
     <div className="public-site-root min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-700 selection:text-white transition-colors duration-200 flex flex-col">
-      {/* Top Navigation Bar (Strict 3-Zone Contract: Brand Wordmark — 5 Nav Links — 1 Primary Action) */}
       <header className="sticky top-0 z-40 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Title */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 min-h-16 flex flex-wrap items-center justify-between gap-x-6">
           <a
             href="/"
             onClick={e => {
@@ -336,43 +283,24 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
             <span>{clubName}</span>
           </a>
 
-          {/* Zone 2: Clean Single-Line Text Navigation Links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
+          <nav
+            aria-label="Main site sections"
+            className="order-3 flex w-full items-center gap-1 overflow-x-auto border-t border-slate-200 dark:border-slate-800 py-2 md:order-2 md:w-auto md:flex-1 md:justify-center md:border-0 md:py-0"
+          >
             <a
-              href="/news"
+              href="/"
               onClick={e => {
                 e.preventDefault();
-                navigateToPublicPath('/news');
+                navigateToPublicPath('/');
               }}
-              className={`hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
-                route.page === 'news' || route.page === 'news-detail' ? 'text-blue-700 dark:text-blue-400 font-semibold' : ''
+              aria-current={isHomeTab ? 'page' : undefined}
+              className={`px-3 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                isHomeTab
+                  ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              News
-            </a>
-            <a
-              href="/fixtures"
-              onClick={e => {
-                e.preventDefault();
-                navigateToPublicPath('/fixtures');
-              }}
-              className={`hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
-                route.page === 'fixtures' ? 'text-blue-700 dark:text-blue-400 font-semibold' : ''
-              }`}
-            >
-              Fixtures
-            </a>
-            <a
-              href="/about"
-              onClick={e => {
-                e.preventDefault();
-                navigateToPublicPath('/about');
-              }}
-              className={`hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
-                route.page === 'about' ? 'text-blue-700 dark:text-blue-400 font-semibold' : ''
-              }`}
-            >
-              About
+              Home
             </a>
             <a
               href="/merchandise"
@@ -380,46 +308,54 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
                 e.preventDefault();
                 navigateToPublicPath('/merchandise');
               }}
-              className={`hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
-                route.page === 'merchandise' ? 'text-blue-700 dark:text-blue-400 font-semibold' : ''
+              aria-current={route.page === 'merchandise' ? 'page' : undefined}
+              className={`px-3 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                route.page === 'merchandise'
+                  ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               Merchandise
             </a>
             <a
-              href="/about#join-club"
+              href="/about"
               onClick={e => {
                 e.preventDefault();
-                navigateToPublicPath('/about#join-club', 'join-club');
+                navigateToPublicPath('/about');
               }}
-              className="hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              aria-current={route.page === 'about' ? 'page' : undefined}
+              className={`px-3 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                route.page === 'about'
+                  ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
             >
-              Join Club
+              About
             </a>
           </nav>
 
-          {/* Zone 3: Single Public Primary CTA (+ mobile menu trigger on <md) */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="order-2 ml-auto flex items-center gap-2 shrink-0 md:order-3 md:ml-0 md:gap-3">
             <a
               href="/me"
               onClick={e => {
                 e.preventDefault();
                 navigateToPublicPath('/me');
               }}
-              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-2 px-3 sm:px-4 py-2 text-xs font-semibold text-white rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 route.page === 'me'
                   ? 'bg-blue-800 dark:bg-blue-500 ring-2 ring-blue-300 dark:ring-blue-700'
                   : 'bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500'
               }`}
             >
               <Lock className="w-3.5 h-3.5" />
-              <span>Member Login</span>
+              <span>Member Portal</span>
             </a>
 
             <button
               type="button"
               onClick={() => setMobileMenuOpen(prev => !prev)}
               aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
               className="md:hidden p-2 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -427,7 +363,6 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
           </div>
         </div>
 
-        {/* Mobile Drawer */}
         {mobileMenuOpen && (
           <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-3 space-y-1">
             <a
@@ -449,46 +384,6 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
               className="block py-2.5 px-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400"
             >
               Fixtures &amp; Results
-            </a>
-            <a
-              href="/about"
-              onClick={e => {
-                e.preventDefault();
-                navigateToPublicPath('/about');
-              }}
-              className="block py-2.5 px-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400"
-            >
-              About Club
-            </a>
-            <a
-              href="/merchandise"
-              onClick={e => {
-                e.preventDefault();
-                navigateToPublicPath('/merchandise');
-              }}
-              className="block py-2.5 px-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400"
-            >
-              Merchandise
-            </a>
-            <a
-              href="/about#join-club"
-              onClick={e => {
-                e.preventDefault();
-                navigateToPublicPath('/about#join-club', 'join-club');
-              }}
-              className="block py-2.5 px-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400"
-            >
-              Join Club
-            </a>
-            <a
-              href="/me"
-              onClick={e => {
-                e.preventDefault();
-                navigateToPublicPath('/me');
-              }}
-              className="block py-2.5 px-2 text-sm font-semibold text-blue-700 dark:text-blue-400"
-            >
-              Member Login (Me)
             </a>
           </div>
         )}
@@ -689,481 +584,165 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
         {/* ROUTE 5: HOME PAGE (/) */}
         {route.page === 'home' && (
           <main id="top">
-            {/* 1. HERO SECTION (Asymmetric 2-Column Editorial Split + Next Match Spotlight) */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-8 pt-6 pb-8 lg:pt-8 lg:pb-10">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-                {/* Left Proposition */}
-                <div className="lg:col-span-6 flex flex-col justify-between py-2">
-                  <div className="space-y-4">
-                    <h1
-                      className="font-extrabold tracking-tight text-slate-950 dark:text-white leading-[1.08] text-balance"
-                      style={{ fontSize: 'clamp(2.25rem, 4vw, 3.65rem)' }}
-                    >
-                      {siteContent.heroHeadline}
-                    </h1>
-
-                    <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                      {siteContent.heroSubheadline}
-                    </p>
-                  </div>
-
-                  <div className="mt-8 flex flex-wrap items-center gap-5">
-                    <button
-                      type="button"
-                      onClick={() => navigateToPublicPath('/me')}
-                      className="inline-flex items-center gap-2 px-6 py-3 bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Lock className="w-4 h-4" />
-                      <span>Member Login</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-
+            <section className="relative isolate overflow-hidden bg-slate-950 text-white">
+              <img
+                src={resolveClubImageUrl(siteContent.heroImageUrl, 'preset:hero')}
+                alt={`${clubName} football ground`}
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 -z-10 h-full w-full object-cover"
+              />
+              <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950 via-slate-950/85 to-slate-950/45" />
+              <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 py-12 sm:px-8 sm:py-16 lg:min-h-[470px] lg:grid-cols-[1.15fr_0.85fr]">
+                <div>
+                  <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-blue-300">SC Basimbuzi - Kampala, Uganda</p>
+                  <h1 className="max-w-3xl text-balance text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
+                    {siteContent.heroHeadline}
+                  </h1>
+                  <p className="mt-5 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
+                    {siteContent.heroSubheadline}
+                  </p>
+                  <div className="mt-7 flex flex-wrap items-center gap-3">
                     <a
-                      href="/about#join-club"
+                      href="/news"
                       onClick={e => {
                         e.preventDefault();
-                        navigateToPublicPath('/about#join-club', 'join-club');
+                        navigateToPublicPath('/news');
                       }}
-                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
                     >
-                      <span>Join {clubName}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      Latest stories <ArrowRight className="h-4 w-4" />
+                    </a>
+                    <a
+                      href="/about"
+                      onClick={e => {
+                        e.preventDefault();
+                        navigateToPublicPath('/about');
+                      }}
+                      className="inline-flex items-center gap-2 rounded-lg border border-white/30 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+                    >
+                      About the club
                     </a>
                   </div>
                 </div>
 
-                {/* Right Dominant Focal Media + Next Match Scrim */}
-                <div className="lg:col-span-6">
-                  <div
-                    onClick={() => navigateToPublicPath('/fixtures')}
-                    className="relative h-full min-h-[300px] sm:min-h-[360px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 cursor-pointer group"
+                <aside className="rounded-2xl border border-white/20 bg-slate-950/80 p-6 shadow-xl backdrop-blur-md sm:p-7">
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-300">Matchday</p>
+                  {nextMatch ? (
+                    <>
+                      <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-slate-300">Next fixture - {nextMatch.competition}</p>
+                      <h2 className="mt-2 text-2xl font-bold leading-snug tracking-tight sm:text-3xl">
+                        {nextMatch.isHome ? `${clubName} vs ${nextMatch.opponent}` : `${nextMatch.opponent} vs ${clubName}`}
+                      </h2>
+                      <p className="mt-2 text-sm text-slate-300">{formatReadableDate(nextMatch.date)}</p>
+                      <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-200">
+                        {nextMatch.time && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Calendar className="h-4 w-4 text-blue-300" /> {nextMatch.time} EAT
+                          </span>
+                        )}
+                        {nextMatch.venue && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <MapPin className="h-4 w-4 text-blue-300" /> {nextMatch.venue}
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <h2 className="mt-5 text-2xl font-bold tracking-tight">Fixture updates coming soon</h2>
+                      <p className="mt-2 text-sm leading-relaxed text-slate-300">Check the fixtures page for the latest results and upcoming match announcements.</p>
+                    </>
+                  )}
+                  <a
+                    href="/fixtures"
+                    onClick={e => {
+                      e.preventDefault();
+                      navigateToPublicPath('/fixtures');
+                    }}
+                    className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-blue-300 transition-colors hover:text-white"
                   >
-                    <img
-                      src={resolveClubImageUrl(siteContent.heroImageUrl, 'preset:hero')}
-                      alt={`${clubName} home pitch`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full lg:h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent" />
-
-                    {nextMatch ? (
-                      <div className="absolute inset-x-0 bottom-0 p-6 sm:p-7 text-white">
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="text-xs font-medium text-blue-300">
-                            Next Fixture · {nextMatch.competition} · {formatReadableDate(nextMatch.date)}
-                          </span>
-                          <span className="text-xs font-semibold text-white/90 group-hover:text-blue-300 inline-flex items-center gap-1">
-                            All Fixtures <ArrowRight className="w-3.5 h-3.5" />
-                          </span>
-                        </div>
-                        <div className="text-xl sm:text-2xl font-bold tracking-tight">
-                          {nextMatch.isHome ? `${clubName} vs ${nextMatch.opponent}` : `${nextMatch.opponent} vs ${clubName}`}
-                        </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-200 tabular-nums">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Calendar className="w-3.5 h-3.5 text-blue-300" />
-                            {nextMatch.time} EAT
-                          </span>
-                          <span className="inline-flex items-center gap-1.5">
-                            <MapPin className="w-3.5 h-3.5 text-blue-300" />
-                            {nextMatch.venue}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="absolute inset-x-0 bottom-0 p-6 sm:p-7 text-white">
-                        <div className="text-xs font-medium text-blue-300 mb-1">Official Hub</div>
-                        <div className="text-xl font-bold">{clubName} Matchday Center</div>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                    Fixtures &amp; results <ArrowRight className="h-4 w-4" />
+                  </a>
+                </aside>
               </div>
             </section>
 
-            {/* 2. CLUB NEWS & STORIES */}
-            <section id="news" className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 pt-9 pb-14 sm:pt-10 sm:pb-16">
-              <div className="max-w-7xl mx-auto px-4 sm:px-8">
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+            <section id="news" className="bg-white py-12 dark:bg-slate-900/40 sm:py-16">
+              <div className="mx-auto max-w-7xl px-4 sm:px-8">
+                <div className="mb-7 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                   <div>
-                    <p className="text-xs font-semibold text-blue-700 dark:text-blue-400 mb-2">
-                      Club Updates &amp; Match Reports
-                    </p>
-                    <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white">
-                      Latest SC Basimbuzi News
-                    </h2>
+                    <p className="mb-2 text-xs font-semibold text-blue-700 dark:text-blue-400">Club updates &amp; match reports</p>
+                    <h2 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">Latest from {clubName}</h2>
                   </div>
-
-                  {/* Interactive Category Segmented Filter */}
-                  <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg">
-                    {NEWS_FILTERS.map(cat => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setNewsCategory(cat)}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          newsCategory === cat
-                            ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
+                  <a
+                    href="/news"
+                    onClick={e => {
+                      e.preventDefault();
+                      navigateToPublicPath('/news');
+                    }}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+                  >
+                    All news <ArrowRight className="h-4 w-4" />
+                  </a>
                 </div>
 
                 {isLoadingSite && publishedNews.length === 0 ? (
-                  <div className="py-12 text-center text-sm text-slate-500">Loading club news...</div>
-                ) : !leadArticle ? (
-                  <div className="py-12 px-6 border border-slate-200 dark:border-slate-800 rounded-xl text-center">
-                    <Newspaper className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                    <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                      No published stories found in the {newsCategory} category yet.
-                    </p>
+                  <div className="rounded-xl border border-slate-200 py-12 text-center text-sm text-slate-500 dark:border-slate-800">Loading club news...</div>
+                ) : publishedNews.length === 0 ? (
+                  <div className="rounded-xl border border-slate-200 px-6 py-12 text-center dark:border-slate-800">
+                    <Newspaper className="mx-auto mb-2 h-8 w-8 text-slate-400" />
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Club stories will appear here when published.</p>
                   </div>
                 ) : (
-                  <div className="space-y-8">
-                    {/* Asymmetric Featured + Secondary Split */}
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-                      {/* Lead Story */}
-                      <article
-                        onClick={() => openArticlePage(leadArticle)}
-                        className="lg:col-span-7 group cursor-pointer border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+                    {publishedNews.slice(0, 3).map(article => (
+                      <a
+                        key={article.id}
+                        href={`/news/${encodeURIComponent(article.id)}`}
+                        onClick={e => {
+                          e.preventDefault();
+                          openArticlePage(article);
+                        }}
+                        className="group overflow-hidden rounded-xl border border-slate-200 bg-white transition-colors hover:border-blue-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-700"
                       >
-                        <div className="aspect-[16/9] w-full overflow-hidden bg-slate-200 dark:bg-slate-800">
+                        <div className="aspect-[16/10] overflow-hidden bg-slate-200 dark:bg-slate-800">
                           <img
-                            src={resolveClubImageUrl(leadArticle.coverImage, 'preset:matchday')}
-                            alt={leadArticle.title}
+                            src={resolveClubImageUrl(article.coverImage, 'preset:matchday')}
+                            alt=""
                             referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                           />
                         </div>
-                        <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-2.5">
-                              <span className="font-semibold text-blue-700 dark:text-blue-400">{leadArticle.category}</span>
-                              <span aria-hidden="true">·</span>
-                              <span className="tabular-nums">{formatReadableDate(leadArticle.publishedAt)}</span>
-                              <span aria-hidden="true">·</span>
-                              <span>{leadArticle.author}</span>
-                            </div>
-                            <h3 className="text-xl sm:text-2xl font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors leading-snug text-balance">
-                              {leadArticle.title}
-                            </h3>
-                            <p className="mt-2.5 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                              {leadArticle.summary}
-                            </p>
+                        <div className="p-5">
+                          <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                            <span className="font-semibold text-blue-700 dark:text-blue-400">{article.category}</span>
+                            <span aria-hidden="true">|</span>
+                            <span className="tabular-nums">{formatReadableDate(article.publishedAt)}</span>
                           </div>
-                          <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400">
-                            <span>Read full story</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </div>
+                          <h3 className="text-base font-bold leading-snug text-slate-950 transition-colors group-hover:text-blue-700 dark:text-white dark:group-hover:text-blue-400">{article.title}</h3>
+                          <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{article.summary}</p>
+                          <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400">Read story <ArrowRight className="h-3.5 w-3.5" /></span>
                         </div>
-                      </article>
-
-                      {/* Secondary Stack */}
-                      <div className="lg:col-span-5 flex flex-col gap-5">
-                        {secondaryArticles.slice(0, 2).map(article => (
-                          <article
-                            key={article.id}
-                            onClick={() => openArticlePage(article)}
-                            className="flex-1 group cursor-pointer border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900 p-5 flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-4 hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
-                          >
-                            <div className="sm:w-36 lg:w-full xl:w-36 aspect-[4/3] rounded-lg overflow-hidden bg-slate-200 dark:bg-slate-800 shrink-0">
-                              <img
-                                src={resolveClubImageUrl(article.coverImage, 'preset:supporters')}
-                                alt={article.title}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                              />
-                            </div>
-                            <div className="flex flex-col justify-between min-w-0">
-                              <div>
-                                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1.5">
-                                  <span className="font-semibold text-blue-700 dark:text-blue-400">{article.category}</span>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="tabular-nums">{formatReadableDate(article.publishedAt)}</span>
-                                </div>
-                                <h3 className="text-base font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors leading-snug">
-                                  {article.title}
-                                </h3>
-                                <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 line-clamp-2">
-                                  {article.summary}
-                                </p>
-                              </div>
-                              <span className="mt-3 text-xs font-semibold text-blue-700 dark:text-blue-400 inline-flex items-center gap-1">
-                                Read story <ArrowRight className="w-3 h-3" />
-                              </span>
-                            </div>
-                          </article>
-                        ))}
-
-                        {secondaryArticles.length === 0 && (
-                          <div className="flex-1 border border-slate-200 dark:border-slate-800 rounded-xl p-6 flex flex-col justify-center bg-slate-50 dark:bg-slate-900">
-                            <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                              More updates coming soon
-                            </p>
-                            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-                              Club officials publish match reports and announcements regularly via the Media Desk.
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Additional Stories Grid if > 3 */}
-                    {secondaryArticles.length > 2 && (
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
-                        {secondaryArticles.slice(2).map(article => (
-                          <article
-                            key={article.id}
-                            onClick={() => openArticlePage(article)}
-                            className="group cursor-pointer border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
-                          >
-                            <div className="aspect-[4/3] w-full overflow-hidden bg-slate-200 dark:bg-slate-800">
-                              <img
-                                src={resolveClubImageUrl(article.coverImage, 'preset:hero')}
-                                alt={article.title}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                              />
-                            </div>
-                            <div className="p-5">
-                              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1.5">
-                                <span className="font-semibold text-blue-700 dark:text-blue-400">{article.category}</span>
-                                <span aria-hidden="true">·</span>
-                                <span className="tabular-nums">{formatReadableDate(article.publishedAt)}</span>
-                              </div>
-                              <h3 className="text-base font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors leading-snug">
-                                {article.title}
-                              </h3>
-                              <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 line-clamp-2">
-                                {article.summary}
-                              </p>
-                            </div>
-                          </article>
-                        ))}
-                      </div>
-                    )}
+                      </a>
+                    ))}
                   </div>
                 )}
-              </div>
-            </section>
 
-            {/* 3. DEDICATED CLUB SECTIONS DIRECTORY */}
-            <section className="border-t border-slate-200 dark:border-slate-800 py-14 sm:py-16">
-              <div className="max-w-5xl mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-2 gap-6">
-                <button
-                  type="button"
-                  onClick={() => navigateToPublicPath('/fixtures')}
-                  className="text-left group border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-5 sm:p-6 hover:border-blue-300 dark:hover:border-blue-700 transition-colors flex items-center justify-between gap-4 cursor-pointer"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-700 dark:text-blue-300 shrink-0">
-                      <Trophy className="w-5 h-5" />
-                    </div>
-                    <h3 className="text-lg font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400">
-                      Fixtures &amp; Results
-                    </h3>
+                <div className="mt-8 flex flex-col gap-5 rounded-2xl bg-slate-900 p-6 text-white dark:bg-slate-800 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+                  <div>
+                    <h3 className="text-lg font-bold">Get to know {clubName}</h3>
+                    <p className="mt-1 text-sm text-slate-300">Explore the club, its story, and ways to get involved.</p>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => navigateToPublicPath('/merchandise')}
-                  className="text-left group border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-5 sm:p-6 hover:border-blue-300 dark:hover:border-blue-700 transition-colors flex items-center justify-between gap-4 cursor-pointer"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-700 dark:text-blue-300 shrink-0">
-                      <ShoppingBag className="w-5 h-5" />
-                    </div>
-                    <h3 className="text-lg font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400">
-                      Official Merchandise
-                    </h3>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
-                </button>
-              </div>
-            </section>
-
-            {/* 4. ABOUT THE CLUB & JOIN CLUB INQUIRY */}
-            <section id="about" className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 py-14 sm:py-16">
-              <div className="max-w-7xl mx-auto px-4 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-                {/* About Club */}
-                <div className="lg:col-span-5 space-y-5">
-                  <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">
-                    About {clubName}
-                  </p>
-                  <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white text-balance">
-                    {siteContent.aboutTitle}
-                  </h2>
-                  <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
-                    {siteContent.aboutText}
-                  </p>
-
-                  <dl className="pt-4 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-5 text-sm">
-                    <div>
-                      <dt className="text-xs text-slate-500 dark:text-slate-400">Club Office</dt>
-                      <dd className="font-semibold text-slate-900 dark:text-white mt-0.5">{orgProfile.organizationAddress}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-slate-500 dark:text-slate-400">Direct Contact</dt>
-                      <dd className="font-semibold text-slate-900 dark:text-white mt-0.5 space-y-0.5">
-                        <div className="flex items-center gap-1.5 text-xs">
-                          <Phone className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{orgProfile.organizationPhone}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-xs">
-                          <Mail className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{orgProfile.organizationEmail}</span>
-                        </div>
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-
-                {/* Join Club Inquiry Form */}
-                <div id="join-club" className="lg:col-span-7 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 p-6 sm:p-8">
-                  <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">
-                    Membership &amp; Supporter Desk
-                  </p>
-                  <h2 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white mt-1">
-                    Join {clubName} or Send an Inquiry
-                  </h2>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5">
-                    Leave your contact details below to register as a supporter, inquire about youth academy trials, or partner with the club.
-                  </p>
-
-                  {inquirySuccess ? (
-                    <div className="mt-6 p-5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-start gap-3">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
-                      <div>
-                        <div className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
-                          Inquiry Received
-                        </div>
-                        <p className="text-sm text-emerald-800 dark:text-emerald-300 mt-1">
-                          Thank you for reaching out to {clubName}. Our administration desk will contact you shortly.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setInquirySuccess(false)}
-                          className="mt-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 underline cursor-pointer"
-                        >
-                          Send another message
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <form onSubmit={handleSubmitInquiry} className="mt-6 space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label htmlFor="inq-name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                            Full Name *
-                          </label>
-                          <input
-                            id="inq-name"
-                            type="text"
-                            required
-                            value={inquiryName}
-                            onChange={e => setInquiryName(e.target.value)}
-                            placeholder="e.g. Sarah Namubiru"
-                            className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="inq-phone" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                            Phone / WhatsApp *
-                          </label>
-                          <input
-                            id="inq-phone"
-                            type="tel"
-                            required
-                            value={inquiryPhone}
-                            onChange={e => setInquiryPhone(e.target.value)}
-                            placeholder="+256 7XX XXX XXX"
-                            className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label htmlFor="inq-email" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                            Email Address (Optional)
-                          </label>
-                          <input
-                            id="inq-email"
-                            type="email"
-                            value={inquiryEmail}
-                            onChange={e => setInquiryEmail(e.target.value)}
-                            placeholder="name@example.com"
-                            className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="inq-interest" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                            Area of Interest
-                          </label>
-                          <select
-                            id="inq-interest"
-                            value={inquiryInterest}
-                            onChange={e => setInquiryInterest(e.target.value as SupporterInquiry['interest'])}
-                            className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                          >
-                            <option value="Membership">Club Membership</option>
-                            <option value="Academy">Youth Academy</option>
-                            <option value="Sponsorship">Sponsorship &amp; Partnerships</option>
-                            <option value="Merchandise">Kit &amp; Merchandise</option>
-                            <option value="General">General Inquiry</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label htmlFor="inq-msg" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                          Message (Optional)
-                        </label>
-                        <textarea
-                          id="inq-msg"
-                          rows={3}
-                          value={inquiryMessage}
-                          onChange={e => setInquiryMessage(e.target.value)}
-                          placeholder="Tell us how you would like to participate or support the club..."
-                          className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                        />
-                      </div>
-
-                      {inquiryError && (
-                        <p className="text-xs font-medium text-red-600 dark:text-red-400">{inquiryError}</p>
-                      )}
-
-                      <label className="flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={inquiryConsent}
-                          onChange={e => setInquiryConsent(e.target.checked)}
-                          className="mt-0.5 cursor-pointer"
-                        />
-                        <span>
-                          I agree to the{' '}
-                          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-700 dark:text-blue-400 underline">
-                            SC Basimbuzi Privacy Notice
-                          </a>{' '}
-                          covering how my contact details are used. (Uganda Data Protection and Privacy Act, 2019)
-                        </span>
-                      </label>
-
-                      <button
-                        type="submit"
-                        disabled={inquirySubmitting || !inquiryConsent}
-                        className="px-6 py-2.5 bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-60 cursor-pointer"
-                      >
-                        {inquirySubmitting ? 'Submitting...' : 'Submit Inquiry'}
-                      </button>
-                    </form>
-                  )}
+                  <a
+                    href="/about"
+                    onClick={e => {
+                      e.preventDefault();
+                      navigateToPublicPath('/about');
+                    }}
+                    className="inline-flex shrink-0 items-center gap-2 self-start rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 sm:self-auto"
+                  >
+                    About {clubName} <ArrowRight className="h-4 w-4" />
+                  </a>
                 </div>
               </div>
             </section>
