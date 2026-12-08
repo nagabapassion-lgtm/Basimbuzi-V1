@@ -24,7 +24,6 @@ import {
   Menu,
   Moon,
   Newspaper,
-  Shield,
   ShoppingBag,
   Share2,
   Sun,
@@ -634,15 +633,8 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
                       </div>
 
                       <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                        <div className="flex min-w-0 flex-col items-center text-center">
-                          {featuredFixture.isHome ? (
-                            <img src={clubLogo} alt="" className="h-7 w-7 rounded-full bg-white/90 object-contain p-1" />
-                          ) : (
-                            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-white/10">
-                              <Shield className="h-4 w-4 text-slate-200" />
-                            </span>
-                          )}
-                          <span className="mt-1 line-clamp-2 text-[10px] font-semibold uppercase leading-tight text-slate-200">{homeTeamName}</span>
+                        <div className="min-w-0 text-center">
+                          <span className="line-clamp-2 text-[13px] font-sans font-semibold uppercase leading-tight text-slate-200">{homeTeamName}</span>
                         </div>
 
                         <div className="min-w-[80px] text-center">
@@ -654,15 +646,8 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
                           </p>
                         </div>
 
-                        <div className="flex min-w-0 flex-col items-center text-center">
-                          {!featuredFixture.isHome ? (
-                            <img src={clubLogo} alt="" className="h-7 w-7 rounded-full bg-white/90 object-contain p-1" />
-                          ) : (
-                            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-white/10">
-                              <Shield className="h-4 w-4 text-slate-200" />
-                            </span>
-                          )}
-                          <span className="mt-1 line-clamp-2 text-[10px] font-semibold uppercase leading-tight text-slate-200">{awayTeamName}</span>
+                        <div className="min-w-0 text-center">
+                          <span className="line-clamp-2 text-[13px] font-sans font-semibold uppercase leading-tight text-slate-200">{awayTeamName}</span>
                         </div>
                       </div>
 

@@ -208,6 +208,56 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-08 — Slightly enlarged Home fixture team names
+- Did: increased both team names on the Home fixture/result card from 12px to
+  13px and explicitly applied the sans font utility.
+- Why: owner wanted the names slightly larger and in a sans-serif style.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 67/67;
+  `npm.cmd run build` passed with the existing large-chunk warning. Browser
+  computed styles confirmed 13px DM Sans for both names.
+- Deploy: no push or deploy. Frontend and session-log changes only.
+- Next: owner can preview and push when ready.
+
+### 2026-12-08 — Removed team badges from Home fixture card
+- Did: removed the club crest and opponent shield placeholder from the Home
+  fixture/result card; team names remain, with the score or VS and status.
+- Why: owner requested a cleaner fixture card showing team names without badges.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 67/67; browser
+  snapshot confirmed both teams render as names only. Local preview API still
+  returned 401/500, so production fixture data was not validated here.
+- Deploy: no push or deploy. Frontend and session-log changes only.
+- Next: owner can preview and push when ready.
+
+### 2026-12-08 — Diagnosed stale live Home fixture card
+- Did: checked the production `/api/health` and `/api/public-site` endpoints.
+  Health is OK and both return HTTP 200. The CMS content was last updated
+  2026-12-06 and contains upcoming fixtures dated 2026-11-28 and 2026-12-05,
+  both in the past, with the newest completed match dated 2026-11-15 (3–4).
+  No application code or production data was changed.
+- Why: owner reported that the live site was not reflecting the expected
+  current fixture/result.
+- Verified: bypassed this machine's failing DNS resolver using Vercel's
+  published IPs; production API responses were healthy and contained the
+  stale fixture list. The Home selector correctly falls back to the newest
+  completed fixture when no future upcoming fixture exists.
+- Deploy: no push or deploy.
+- Next: update the real match statuses, scores, and next fixture in Website
+  CMS; do not invent match data.
+
+### 2026-12-08 — Confirmed Home card uses CMS fixture results
+- Did: traced the Home match card to `siteContent.fixtures`, the same data
+  source used by Fixtures & Results. It prioritizes the nearest future fixture,
+  then falls back to the newest completed result. No app-code change was
+  needed.
+- Why: owner wanted match-card stats to come from maintained fixtures/results
+  rather than static display values.
+- Verified: CMS saves fixtures through `/api/public-site` to `site_content`;
+  local preview API calls returned 401/500, causing cached/default fixtures
+  to display. Live database content could not be verified from this preview.
+- Deploy: no push or deploy. Documentation only.
+- Next: update fixtures/results in the Website CMS and verify with a working
+  API connection or the deployed site.
+
 ### 2026-12-08 — Removed Home hero CTAs and whitened match-card links
 - Did: removed the Home hero's Latest stories and About the club buttons and
   changed the latest-result label and match-report link text to white.
