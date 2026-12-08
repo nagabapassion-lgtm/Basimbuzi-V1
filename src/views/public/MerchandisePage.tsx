@@ -327,9 +327,7 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-950 dark:text-white mt-1">
               Supporter Kit &amp; Merchandise
             </h1>
-            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 mt-2 max-w-2xl">
-              Pay by Mobile Money or bank, upload your payment confirmation, and the treasurer verifies it — your kit is prepared and delivered once payment is confirmed. Members and non-members (guests) can both order, and every order update is emailed to the buyer.
-            </p>
+            
           </div>
         </div>
       </div>

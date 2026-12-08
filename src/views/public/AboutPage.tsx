@@ -81,7 +81,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           </a>
           <a className="inline-flex items-center gap-2 hover:text-blue-700 dark:hover:text-blue-400" href={`mailto:${organization.organizationEmail}`}>
             <Mail className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-            {organization.organizationEmail}
+            <span>sc.basimbuzi1925@gmail.com</span>
           </a>
         </div>
       </header>
