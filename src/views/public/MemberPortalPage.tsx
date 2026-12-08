@@ -849,7 +849,7 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
 
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 space-y-1">
               <div className="font-semibold text-slate-800 dark:text-slate-200">Need your email added to your record?</div>
-              <p>Ask the club secretariat on {clubPhone} or {clubEmail} to send you your personal profile update link.</p>
+              <p>Ask the club secretariat on 0703643759 or sc.basimbuzi1925@gmail.com to send you your personal profile update link.</p>
             </div>
           </aside>
         </div>
