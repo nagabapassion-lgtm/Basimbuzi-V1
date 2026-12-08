@@ -17,13 +17,15 @@ import { AboutPage } from './public/AboutPage';
 import {
   ArrowLeft,
   ArrowRight,
-  Calendar,
   Copy,
+  Home as HomeIcon,
+  Info,
   Lock,
-  MapPin,
   Menu,
   Moon,
   Newspaper,
+  Shield,
+  ShoppingBag,
   Share2,
   Sun,
   User,
@@ -87,7 +89,7 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
   );
   const [orgProfile, setOrgProfile] = useState<PublicOrgProfile>({
     organizationName: settings.organizationName || 'SC Basimbuzi',
-    organizationEmail: settings.organizationEmail || 'info@scbasimbuzi.org',
+    organizationEmail: settings.organizationEmail || 'sc.basimbuzi1925@gmail.com',
     organizationPhone: settings.organizationPhone || '+256703643759',
     organizationAddress: settings.organizationAddress || 'Kampala, Uganda',
     logoUrl: settings.logoUrl || HARDCODED_LOGO_URL
@@ -198,6 +200,14 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
     return !Number.isNaN(date.getTime()) && date >= today;
   }) || null;
 
+  const latestResult = useMemo(() => {
+    return (siteContent.fixtures || [])
+      .filter(f => f.status === 'COMPLETED')
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0] || null;
+  }, [siteContent.fixtures]);
+
+  const featuredFixture = nextMatch || latestResult;
+  const isUpcomingFixture = Boolean(nextMatch);
   const formatReadableDate = (dateStr?: string) => {
     if (!dateStr) return '';
     const parsed = new Date(`${dateStr}T00:00:00`);
@@ -254,6 +264,12 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
 
   const clubName = orgProfile.organizationName || 'SC Basimbuzi';
   const clubLogo = orgProfile.logoUrl || HARDCODED_LOGO_URL;
+  const homeTeamName = featuredFixture
+    ? featuredFixture.isHome ? clubName : featuredFixture.opponent
+    : '';
+  const awayTeamName = featuredFixture
+    ? featuredFixture.isHome ? featuredFixture.opponent : clubName
+    : '';
   const isHomeTab =
     route.page === 'home' ||
     route.page === 'news' ||
@@ -285,7 +301,7 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
 
           <nav
             aria-label="Main site sections"
-            className="order-3 flex w-full items-center gap-1 overflow-x-auto border-t border-slate-200 dark:border-slate-800 py-2 md:order-2 md:w-auto md:flex-1 md:justify-center md:border-0 md:py-0"
+            className="hidden items-center gap-1 md:order-2 md:flex md:flex-1 md:justify-center"
           >
             <a
               href="/"
@@ -587,68 +603,73 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
             <section className="relative isolate overflow-hidden bg-slate-950 text-white">
               <img
                 src={resolveClubImageUrl(siteContent.heroImageUrl, 'preset:hero')}
-                alt={`${clubName} football ground`}
+                alt={`${clubName} club photo`}
                 referrerPolicy="no-referrer"
                 className="absolute inset-0 -z-10 h-full w-full object-cover"
               />
-              <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950 via-slate-950/85 to-slate-950/45" />
+              <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950/95 via-slate-950/70 to-slate-950/20" />
               <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 py-12 sm:px-8 sm:py-16 lg:min-h-[470px] lg:grid-cols-[1.15fr_0.85fr]">
                 <div>
-                  <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-blue-300">SC Basimbuzi - Kampala, Uganda</p>
                   <h1 className="max-w-3xl text-balance text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
                     {siteContent.heroHeadline}
                   </h1>
-                  <p className="mt-5 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
-                    {siteContent.heroSubheadline}
-                  </p>
-                  <div className="mt-7 flex flex-wrap items-center gap-3">
-                    <a
-                      href="/news"
-                      onClick={e => {
-                        e.preventDefault();
-                        navigateToPublicPath('/news');
-                      }}
-                      className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
-                    >
-                      Latest stories <ArrowRight className="h-4 w-4" />
-                    </a>
-                    <a
-                      href="/about"
-                      onClick={e => {
-                        e.preventDefault();
-                        navigateToPublicPath('/about');
-                      }}
-                      className="inline-flex items-center gap-2 rounded-lg border border-white/30 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
-                    >
-                      About the club
-                    </a>
-                  </div>
                 </div>
 
-                <aside className="rounded-2xl border border-white/20 bg-slate-950/80 p-6 shadow-xl backdrop-blur-md sm:p-7">
-                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-300">Matchday</p>
-                  {nextMatch ? (
+                <aside className="rounded-2xl border border-white/20 bg-slate-900/45 p-4 shadow-2xl backdrop-blur-xl sm:p-5">
+                  {featuredFixture ? (
                     <>
-                      <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-slate-300">Next fixture - {nextMatch.competition}</p>
-                      <h2 className="mt-2 text-2xl font-bold leading-snug tracking-tight sm:text-3xl">
-                        {nextMatch.isHome ? `${clubName} vs ${nextMatch.opponent}` : `${nextMatch.opponent} vs ${clubName}`}
-                      </h2>
-                      <p className="mt-2 text-sm text-slate-300">{formatReadableDate(nextMatch.date)}</p>
-                      <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-200">
-                        {nextMatch.time && (
-                          <span className="inline-flex items-center gap-1.5">
-                            <Calendar className="h-4 w-4 text-blue-300" /> {nextMatch.time} EAT
-                          </span>
-                        )}
-                        {nextMatch.venue && (
-                          <span className="inline-flex items-center gap-1.5">
-                            <MapPin className="h-4 w-4 text-blue-300" /> {nextMatch.venue}
-                          </span>
-                        )}
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-white">
+                          {isUpcomingFixture ? 'Next fixture' : 'Latest result'} · {formatReadableDate(featuredFixture.date)}
+                        </p>
+                        <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
+                          isUpcomingFixture
+                            ? 'border-blue-300/30 bg-blue-400/15 text-blue-200'
+                            : 'border-emerald-300/30 bg-emerald-400/15 text-emerald-200'
+                        }`}>
+                          {isUpcomingFixture
+                            ? featuredFixture.status === 'POSTPONED' ? 'Postponed' : 'Up next'
+                            : 'FT'}
+                        </span>
                       </div>
+
+                      <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                        <div className="flex min-w-0 flex-col items-center text-center">
+                          {featuredFixture.isHome ? (
+                            <img src={clubLogo} alt="" className="h-7 w-7 rounded-full bg-white/90 object-contain p-1" />
+                          ) : (
+                            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-white/10">
+                              <Shield className="h-4 w-4 text-slate-200" />
+                            </span>
+                          )}
+                          <span className="mt-1 line-clamp-2 text-[10px] font-semibold uppercase leading-tight text-slate-200">{homeTeamName}</span>
+                        </div>
+
+                        <div className="min-w-[80px] text-center">
+                          <p className="font-mono text-2xl font-extrabold tabular-nums tracking-tight text-white sm:text-3xl">
+                            {isUpcomingFixture ? 'VS' : `${featuredFixture.homeScore ?? '-'} - ${featuredFixture.awayScore ?? '-'}`}
+                          </p>
+                          <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-300">
+                            {isUpcomingFixture ? `${featuredFixture.time} EAT` : 'Full time'}
+                          </p>
+                        </div>
+
+                        <div className="flex min-w-0 flex-col items-center text-center">
+                          {!featuredFixture.isHome ? (
+                            <img src={clubLogo} alt="" className="h-7 w-7 rounded-full bg-white/90 object-contain p-1" />
+                          ) : (
+                            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-white/10">
+                              <Shield className="h-4 w-4 text-slate-200" />
+                            </span>
+                          )}
+                          <span className="mt-1 line-clamp-2 text-[10px] font-semibold uppercase leading-tight text-slate-200">{awayTeamName}</span>
+                        </div>
+                      </div>
+
                     </>
                   ) : (
                     <>
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">Matchday</p>
                       <h2 className="mt-5 text-2xl font-bold tracking-tight">Fixture updates coming soon</h2>
                       <p className="mt-2 text-sm leading-relaxed text-slate-300">Check the fixtures page for the latest results and upcoming match announcements.</p>
                     </>
@@ -659,9 +680,9 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
                       e.preventDefault();
                       navigateToPublicPath('/fixtures');
                     }}
-                    className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-blue-300 transition-colors hover:text-white"
+                    className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-white transition-colors hover:text-slate-200"
                   >
-                    Fixtures &amp; results <ArrowRight className="h-4 w-4" />
+                    {isUpcomingFixture ? 'All fixtures' : 'Match report & fixtures'} <ArrowRight className="h-4 w-4" />
                   </a>
                 </aside>
               </div>
@@ -751,7 +772,7 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
       </div>
 
       {/* Quiet Footer (Secretive admin portal access via Ctrl+Shift+A, /admin URL, or double-clicking footer emblem) */}
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-10">
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-10 pb-24 md:pb-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-8 space-y-6">
           {/* Personal sign in block removed per request */}
 
@@ -785,6 +806,39 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
           </div>
         </div>
       </footer>
+
+      <nav
+        aria-label="Mobile site sections"
+        className="fixed inset-x-0 bottom-0 z-40 px-3 pt-2 md:hidden"
+        style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      >
+        <div className="mx-auto grid max-w-md grid-cols-3 rounded-2xl border border-white/50 bg-white/75 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/75">
+          {[
+            { label: 'Home', href: '/', active: isHomeTab, Icon: HomeIcon },
+            { label: 'Merchandise', href: '/merchandise', active: route.page === 'merchandise', Icon: ShoppingBag },
+            { label: 'About', href: '/about', active: route.page === 'about', Icon: Info }
+          ].map(({ label, href, active, Icon }) => (
+            <a
+              key={label}
+              href={href}
+              onClick={e => {
+                e.preventDefault();
+                navigateToPublicPath(href);
+              }}
+              aria-current={active ? 'page' : undefined}
+              className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl py-2 text-[10px] font-medium transition-colors ${
+                active
+                  ? 'text-blue-700 dark:text-blue-400'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              <span>{label}</span>
+              <span className={`h-1 w-1 rounded-full ${active ? 'bg-blue-600 dark:bg-blue-400' : 'bg-transparent'}`} />
+            </a>
+          ))}
+        </div>
+      </nav>
     </div>
   );
 };

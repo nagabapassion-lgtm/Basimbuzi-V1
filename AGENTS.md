@@ -208,6 +208,46 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-08 — Removed Home hero CTAs and whitened match-card links
+- Did: removed the Home hero's Latest stories and About the club buttons and
+  changed the latest-result label and match-report link text to white.
+- Why: owner requested a cleaner hero with white match-card labels.
+- Verified: TypeScript validation passed; tests passed 67/67; production build
+  passed with the existing large-chunk warning; generated-router smoke tests
+  passed 9/9. Browser check confirmed both buttons are gone, both requested
+  texts render white, the mobile About tab remains, and there is no horizontal
+  overflow. Local API requests returned 401/500, so live data was not validated.
+- Deploy: no push or deploy. Frontend and session-log changes only.
+- Next: owner can preview the simplified Home hero before pushing.
+
+### 2026-12-08 — Simplified Home hero and compacted match card
+- Did: removed the Home hero subheadline and location caption, removed the
+  venue/competition line from the match card, and tightened the card spacing,
+  logos, and score size.
+- Why: owner requested a cleaner hero and smaller latest-result card.
+- Verified: TypeScript validation passed; tests passed 67/67; production build
+  passed with the existing large-chunk warning; generated-router smoke tests
+  passed 9/9. Browser preview confirmed the requested text is gone, the latest
+  result remains visible, and mobile has no horizontal overflow. Local API
+  requests returned 401/500, so live backend data was not validated.
+- Deploy: no push or deploy. Frontend and session-log changes only.
+- Next: owner can preview the refined mobile and desktop layout.
+
+### 2026-12-08 — Added glass matchday card and mobile section navigation
+- Did: restyled the Home hero with gold accents and glassmorphism, changed the
+  default hero photo to the supporters image, and made the fixture card show
+  the nearest future fixture or latest completed result. Added a fixed,
+  translucent Home / Merchandise / About navigation bar on mobile.
+- Why: follow the owner's visual reference and keep the main site sections
+  accessible in a mobile-first layout.
+- Verified: TypeScript validation passed; tests passed 67/67; production build
+  passed with the existing large-chunk warning; generated-router smoke tests
+  passed 9/9. Browser preview showed the latest 3-4 result and confirmed
+  desktop/mobile navigation and no horizontal overflow at 375px. Local API
+  requests returned 401/500, so live backend data was not validated.
+- Deploy: no push or deploy. Frontend and session-log changes only.
+- Next: owner can preview the updated mobile and desktop layouts before pushing.
+
 ### 2026-12-08 — Built the Home, Merchandise, About public-site layout
 - Did: updated `src/views/PublicSiteView.tsx` with Home, Merchandise, and
   About as the primary navigation, a matchday hero, three latest-news cards,

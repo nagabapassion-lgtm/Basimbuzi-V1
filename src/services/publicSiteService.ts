@@ -41,7 +41,7 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
     'Follow SC Basimbuzi matchday updates, club announcements, youth academy milestones, and official supporter membership across the season.',
   // Bundled, hashed asset URLs (work on every production host — the old raw
   // /src/assets/... paths only existed on the dev server and 404'd on Vercel).
-  heroImageUrl: resolveClubImageUrl('preset:hero'),
+  heroImageUrl: resolveClubImageUrl('preset:supporters'),
   aboutTitle: 'Rooted in Passion, Driven by Discipline',
   aboutText:
     'SC Basimbuzi brings together senior squad competition, structured youth development, and an active supporter membership network. Every contribution and matchday turnout helps sustain training operations, equipment, and community football outreach.',
