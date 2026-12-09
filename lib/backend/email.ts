@@ -136,7 +136,7 @@ const FOOT_BG = '#f5f7fa';
 const LINE = '#edf0f5';
 // Transparent club crest hosted on the app itself (public/logo-email.png).
 // Remote <img> works in Gmail/Apple Mail; alt text shows if a client blocks it.
-const CREST_URL = 'https://basimbuziv1.vercel.app/logo-email.png';
+const CREST_URL = `${env.PUBLIC_SITE_URL}/logo-email.png`;
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -190,7 +190,7 @@ const emailShell = (headerHtml: string, bodyHtml: string): string => `
             <div style="font-size:10px; letter-spacing:6px; color:${GOLD}; margin-bottom:6px;">★ ★ ★</div>
             <div style="font-size:10.5px; color:#8a93a6; line-height:1.65; ${FONT}">
               This is an automated message from the SC Basimbuzi receipt system
-              (basimbuziv1.vercel.app). If you were not expecting it, please ignore it
+              (${env.PUBLIC_SITE_URL.replace(/^https?:\/\//, '')}). If you were not expecting it, please ignore it
               and contact the club. Replies reach the club at sc.basimbuzi@gmail.com.
             </div>
           </td></tr>

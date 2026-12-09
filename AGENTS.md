@@ -32,7 +32,7 @@ deploys automatically.
 | Frontend | React 19 + Vite + TypeScript SPA | `src/` |
 | Backend | Serverless functions on Vercel | source `lib/backend/`, **deployed artifact `api/router.js` (committed!)** |
 | Database | Supabase (Postgres + Auth) | project ref `oyuzefarbssrezozenhd` → `https://oyuzefarbssrezozenhd.supabase.co` |
-| Hosting | Vercel, Hobby plan | `https://basimbuziv1.vercel.app` |
+| Hosting | Vercel, Hobby plan | Canonical domain `https://www.scbasimbuzi.site`; Vercel default `https://basimbuziv1.vercel.app` |
 | Email | Apps Script Gmail relay (PRIMARY) + Brevo API v3 (STANDBY) | Relay = emails leave the club's real Gmail (sc.basimbuzi1925@gmail.com), setup in EMAIL-RELAY-GUIDE.md. Route = `EMAIL_PROVIDER` env; on failure/quota the other provider takes over automatically (`EMAIL_FALLBACK`). No provider configured → OTP codes shown on screen (`devCode`) |
 | Legacy | Google Apps Script backend | replaced by Supabase; ALL legacy GAS backend code/UI removed from the repo 2026-12-05 (docs keep historical mentions; the `coveredGasReceipts` wire field stays, always `[]`). `EMAIL-RELAY-Code.gs` is a NEW one-file email relay (2026-12-05 b) — unrelated to the old backend, hosted in the owner's Gmail |
 
@@ -58,7 +58,8 @@ Supabase trio in ALL environments, the email vars in PRODUCTION only):**
 `APPS_SCRIPT_EMAIL_URL`, `APPS_SCRIPT_EMAIL_SECRET`,
 `APPS_SCRIPT_SENDER_NAME`, `EMAIL_FALLBACK` (default on), `BREVO_API_KEY`,
 `BREVO_SENDER_EMAIL` (sc.basimbuzi@gmail.com), `BREVO_SENDER_NAME`
-(SC Basimbuzi). Values live in Vercel — never commit them. With no provider
+(SC Basimbuzi), and `PUBLIC_SITE_URL` (`https://www.scbasimbuzi.site`).
+Values live in Vercel — never commit them. With no provider
 configured the app falls back to on-screen devCodes.
 
 ## 3. Golden rules — things that have already broken production once
@@ -207,6 +208,24 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 ```
 
 ## 7. Session Log
+
+### 2026-12-09 — Aligned the app to the new scbasimbuzi.site domain
+- Did: updated canonical public URLs in SEO metadata, JSON-LD, server-side
+  OpenGraph fallback, settings defaults, staff invite links, email crest links,
+  and email footer text to `https://www.scbasimbuzi.site`. Added
+  `PUBLIC_SITE_URL` as an optional Vercel environment variable and rebuilt
+  `api/router.js` plus its source map.
+- Why: the owner bought `scbasimbuzi.site`; old invite and email links still
+  pointed to the Vercel host, and SEO/settings defaults still included an old
+  placeholder domain.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 67/67;
+  `npm.cmd run build` passed with the existing large-chunk warning;
+  `node scripts/test-generated-router.js` passed 9/9; `git diff --check` passed.
+- Deploy: add `www.scbasimbuzi.site` and `scbasimbuzi.site` in Vercel Domains,
+  set `PUBLIC_SITE_URL=https://www.scbasimbuzi.site` in Vercel Production,
+  configure apex-to-www redirect in Vercel, then commit/push and redeploy.
+- Next: verify HTTPS, both domain variants, `/set-password`, email crest/image
+  rendering, Google Search Console, DNS, and Google-Apps sender/domain settings.
 
 ### 2026-12-09 — Removed admin backend labels; retained status dot
 - Did: removed the backend status badge from the admin header and the

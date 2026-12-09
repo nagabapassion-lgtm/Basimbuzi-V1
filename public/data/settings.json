@@ -6,6 +6,7 @@
   "receiptPrefix": "SB",
   "receiptFooter": "Thank you for your payment to SC Basimbuzi.",
   "logoUrl": "/logo.png",
+  "customDomain": "https://www.scbasimbuzi.site",
   "paymentCategories": [
     "Membership",
     "Contribution",

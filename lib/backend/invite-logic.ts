@@ -10,6 +10,7 @@
  * chars, letter + number) and the club owner never sees it.
  */
 import crypto from 'crypto';
+import { env } from './env';
 
 /** How long a password link stays valid (resend is one click). */
 export const INVITE_TTL_HOURS = 72;
@@ -85,7 +86,7 @@ export const maskEmail = (email: string): string => {
 };
 
 /** Public site base — mirrors the constant used by the email templates. */
-export const PUBLIC_SITE_BASE = 'https://basimbuziv1.vercel.app';
+export const PUBLIC_SITE_BASE = env.PUBLIC_SITE_URL;
 
 /** The exact link that goes into the email (and the admin's copyable fallback). */
 export const inviteLinkUrl = (token: string): string =>

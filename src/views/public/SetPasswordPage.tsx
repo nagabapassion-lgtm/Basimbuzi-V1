@@ -107,7 +107,7 @@ export const SetPasswordPage: React.FC = () => {
                   <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
                     This page needs the personal link that was emailed to you (it starts with
-                    {' '}basimbuziv1.vercel.app/set-password?token=…). Use that exact link.
+                    {' '}www.scbasimbuzi.site/set-password?token=…). Use that exact link.
                   </span>
                 </div>
               )}

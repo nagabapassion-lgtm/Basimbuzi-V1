@@ -20,6 +20,9 @@ export const env = {
   get SESSION_SECRET(): string {
     return clean(process.env.SESSION_SECRET);
   },
+  get PUBLIC_SITE_URL(): string {
+    return (clean(process.env.PUBLIC_SITE_URL) || 'https://www.scbasimbuzi.site').replace(/\/+$/, '');
+  },
   // --- Brevo transactional email (feature-flagged by presence of the key) ---
   // All three live ONLY in Vercel environment variables (Production), never
   // in the repo. When BREVO_API_KEY is absent the app falls back to the

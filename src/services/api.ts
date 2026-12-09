@@ -74,7 +74,7 @@ const DEFAULT_SEED_SETTINGS: AppSettings = {
     'Other'
   ],
   currency: 'UGX',
-  customDomain: 'https://scbasimbuzi-v2.ai.studio',
+  customDomain: 'https://www.scbasimbuzi.site',
   legacySpreadsheetId: ''
 };
 
@@ -345,7 +345,7 @@ class ApiClient {
           logoUrl: (parsed.logoUrl && parsed.logoUrl.trim()) ? parsed.logoUrl.trim() : HARDCODED_LOGO_URL,
           customDomain: (parsed.customDomain && parsed.customDomain.trim() && !parsed.customDomain.includes('scbasimbuzi.org')) 
             ? parsed.customDomain.trim() 
-            : 'https://scbasimbuzi-v2.ai.studio'
+            : 'https://www.scbasimbuzi.site'
         };
       }
       return { ...DEFAULT_SEED_SETTINGS };

@@ -128,7 +128,7 @@ const adapt =
 
 const renderDynamicOpenGraphHtml = (htmlContent: string, req: Request): string => {
   const proto = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
-  const host = req.headers['x-forwarded-host'] || req.get('host') || 'scbasimbuzi-v2.ai.studio';
+  const host = req.headers['x-forwarded-host'] || req.get('host') || 'www.scbasimbuzi.site';
   const origin = `${proto}://${host}`;
 
   return htmlContent

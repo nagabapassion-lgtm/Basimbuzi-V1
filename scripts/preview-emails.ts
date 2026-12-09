@@ -16,7 +16,7 @@ import path from 'node:path';
 
 const PORT = 8943;
 const OUT_DIR = '/home/z/my-project/download/email-previews';
-const CREST_PROD_URL = 'https://basimbuziv1.vercel.app/logo-email.png';
+const CREST_PROD_URL = 'https://www.scbasimbuzi.site/logo-email.png';
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 

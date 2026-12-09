@@ -747,7 +747,7 @@ describe('Staff invite / self-set password tests', () => {
 
   test('invite links point at the public set-password page with the token', () => {
     const link = inviteLinkUrl('AbC_123-token');
-    assert.ok(link.startsWith('https://basimbuziv1.vercel.app/set-password?token='), 'link target');
+    assert.ok(link.startsWith('https://www.scbasimbuzi.site/set-password?token='), 'link target');
     assert.ok(link.includes('AbC_123-token'));
   });
 

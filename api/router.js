@@ -46,6 +46,9 @@ var init_env = __esm({
       get SESSION_SECRET() {
         return clean(process.env.SESSION_SECRET);
       },
+      get PUBLIC_SITE_URL() {
+        return (clean(process.env.PUBLIC_SITE_URL) || "https://www.scbasimbuzi.site").replace(/\/+$/, "");
+      },
       // --- Brevo transactional email (feature-flagged by presence of the key) ---
       // All three live ONLY in Vercel environment variables (Production), never
       // in the repo. When BREVO_API_KEY is absent the app falls back to the
@@ -537,7 +540,7 @@ var INK = "#1f2937";
 var PAGE_BG = "#eef1f6";
 var FOOT_BG = "#f5f7fa";
 var LINE = "#edf0f5";
-var CREST_URL = "https://basimbuziv1.vercel.app/logo-email.png";
+var CREST_URL = `${env.PUBLIC_SITE_URL}/logo-email.png`;
 var MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 var prettyDate = (date, time) => {
   const raw = String(date || "").trim();
@@ -580,7 +583,7 @@ var emailShell = (headerHtml, bodyHtml) => `
             <div style="font-size:10px; letter-spacing:6px; color:${GOLD}; margin-bottom:6px;">\u2605 \u2605 \u2605</div>
             <div style="font-size:10.5px; color:#8a93a6; line-height:1.65; ${FONT}">
               This is an automated message from the SC Basimbuzi receipt system
-              (basimbuziv1.vercel.app). If you were not expecting it, please ignore it
+              (${env.PUBLIC_SITE_URL.replace(/^https?:\/\//, "")}). If you were not expecting it, please ignore it
               and contact the club. Replies reach the club at sc.basimbuzi@gmail.com.
             </div>
           </td></tr>
@@ -2270,6 +2273,7 @@ init_permissions();
 
 // lib/backend/invite-logic.ts
 var import_crypto3 = __toESM(require("crypto"));
+init_env();
 var INVITE_TTL_HOURS = 72;
 var MIN_INVITE_PASSWORD_LENGTH = 8;
 var MAX_INVITE_PASSWORD_LENGTH = 100;
@@ -2307,7 +2311,7 @@ var validateInvitePassword = (raw) => {
   }
   return { status: "ok", value };
 };
-var PUBLIC_SITE_BASE = "https://basimbuziv1.vercel.app";
+var PUBLIC_SITE_BASE = env.PUBLIC_SITE_URL;
 var inviteLinkUrl = (token) => `${PUBLIC_SITE_BASE}/set-password?token=${encodeURIComponent(token)}`;
 var ROLE_LABELS = {
   OWNER: "Owner",

@@ -353,13 +353,13 @@ export const SettingsView: React.FC = () => {
               </label>
               <input
                 type="text"
-                placeholder="https://scbasimbuzi-v2.ai.studio"
+                placeholder="https://www.scbasimbuzi.site"
                 value={form.customDomain || ''}
                 onChange={(e) => setForm({ ...form, customDomain: e.target.value })}
                 className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm font-mono focus:ring-2 focus:ring-blue-600 outline-none"
               />
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                Your official web domain shown when sharing system links via WhatsApp, Telegram, or email (e.g. <span className="font-mono text-blue-600 dark:text-blue-400">https://scbasimbuzi-v2.ai.studio</span>).
+                Your official web domain shown when sharing system links via WhatsApp, Telegram, or email (e.g. <span className="font-mono text-blue-600 dark:text-blue-400">https://www.scbasimbuzi.site</span>).
               </p>
             </div>
           </div>
