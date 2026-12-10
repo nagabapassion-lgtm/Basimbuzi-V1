@@ -215,8 +215,8 @@ export const publicSiteService = {
     const cached = this.getCachedPublicSite(includeDrafts);
     const defaultOrg: PublicOrgProfile = {
       organizationName: 'SC Basimbuzi',
-      organizationEmail: 'info@scbasimbuzi.org',
-      organizationPhone: '+256703643759',
+      organizationEmail: 'sc.basimbuzi1925@gmail.com',
+      organizationPhone: '0703643759',
       organizationAddress: 'Kampala, Uganda',
       logoUrl: '/logo.png'
     };

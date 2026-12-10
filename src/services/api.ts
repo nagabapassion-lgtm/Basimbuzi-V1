@@ -40,8 +40,8 @@ const STORAGE_KEYS = {
 // Default organization settings with blue branding and logo field
 const DEFAULT_SEED_SETTINGS: AppSettings = {
   organizationName: 'SC Basimbuzi',
-  organizationEmail: 'info@scbasimbuzi.org',
-  organizationPhone: '+256 700 123456',
+  organizationEmail: 'sc.basimbuzi1925@gmail.com',
+  organizationPhone: '0703643759',
   organizationAddress: 'Lugogo Bypass, Kampala, Uganda',
   receiptPrefix: 'SB',
   receiptFooter: 'Thank you for your payment and support towards SC Basimbuzi.',

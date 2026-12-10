@@ -199,7 +199,7 @@ export const GenerateReceiptView: React.FC = () => {
       return false;
     }
     if (!isValidPhone(cleanPhone)) {
-      setFormError('Please enter a valid phone number (e.g. +256 700 123456).');
+      setFormError('Please enter a valid phone number (e.g. 0703643759).');
       return false;
     }
     return true;

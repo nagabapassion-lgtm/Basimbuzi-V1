@@ -31,7 +31,7 @@ export const env = {
     return clean(process.env.BREVO_API_KEY);
   },
   get BREVO_SENDER_EMAIL(): string {
-    return clean(process.env.BREVO_SENDER_EMAIL) || 'sc.basimbuzi@gmail.com';
+    return clean(process.env.BREVO_SENDER_EMAIL) || 'sc.basimbuzi1925@gmail.com';
   },
   get BREVO_SENDER_NAME(): string {
     return clean(process.env.BREVO_SENDER_NAME) || 'SC Basimbuzi';

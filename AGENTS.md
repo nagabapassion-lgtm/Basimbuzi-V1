@@ -209,6 +209,41 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-10 — Replaced public reachout details with approved contact
+- Did: changed active public/admin reachout fallbacks and displayed contacts to
+  `sc.basimbuzi1925@gmail.com` and `0703643759`. Updated frontend settings
+  fallbacks, backend settings defaults, receipt/WhatsApp fallbacks, privacy
+  text, authentication administrator messages, email reply/sender defaults,
+  environment example, and static settings data. Rebuilt `api/router.js` and
+  its source map.
+- Why: owner asked to replace every active reachout detail other than the two
+  approved contacts.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 67/67;
+  `npm.cmd run build` passed with the existing large-chunk warning;
+  `node scripts/test-generated-router.js` passed 9/9; `git diff --check`
+  passed.
+- Deploy: commit/push and redeploy. In Vercel, set
+  `BREVO_SENDER_EMAIL=sc.basimbuzi1925@gmail.com` if the existing Production
+  environment variable still uses the old sender address.
+- Next: verify the deployed public contact details and email sender/reply
+  address.
+
+### 2026-12-10 — Audited reachout details across the workspace
+- Did: searched source, data, public assets, backend, generated bundle, and
+  documentation for email addresses and phone numbers. Found active fallback
+  or displayed contact conflicts: `info@scbasimbuzi.org`,
+  `sc.basimbuzi@gmail.com`, `+256 700 123456`, and administrator contact
+  `nagabapassion@gmail.com`. Also found staff account emails and historical
+  member phone/email records; those are account or reconciliation data, not
+  public club reachout details.
+- Why: owner asked to find any reachout details other than
+  `sc.basimbuzi1925@gmail.com` and `0703643759`.
+- Verified: searched source and data paths, then checked exact matches in
+  active frontend/backend fallback paths and generated runtime bundle.
+- Deploy: no action. Audit only; no code or data was changed.
+- Next: replace the active conflicts with the two approved reachout details,
+  then rebuild `api/router.js` if backend files change.
+
 ### 2026-12-10 — Switched favicons to the static square PNG
 - Did: replaced the SVG, legacy ICO, and logo-based icon links in `index.html`
   with `/favicon.png` links for the standard favicon and Apple touch icon.

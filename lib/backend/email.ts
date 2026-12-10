@@ -191,7 +191,7 @@ const emailShell = (headerHtml: string, bodyHtml: string): string => `
             <div style="font-size:10.5px; color:#8a93a6; line-height:1.65; ${FONT}">
               This is an automated message from the SC Basimbuzi receipt system
               (${env.PUBLIC_SITE_URL.replace(/^https?:\/\//, '')}). If you were not expecting it, please ignore it
-              and contact the club. Replies reach the club at sc.basimbuzi@gmail.com.
+              and contact the club. Replies reach the club at sc.basimbuzi1925@gmail.com.
             </div>
           </td></tr>
         </table>

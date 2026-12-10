@@ -57,7 +57,7 @@ var init_env = __esm({
         return clean(process.env.BREVO_API_KEY);
       },
       get BREVO_SENDER_EMAIL() {
-        return clean(process.env.BREVO_SENDER_EMAIL) || "sc.basimbuzi@gmail.com";
+        return clean(process.env.BREVO_SENDER_EMAIL) || "sc.basimbuzi1925@gmail.com";
       },
       get BREVO_SENDER_NAME() {
         return clean(process.env.BREVO_SENDER_NAME) || "SC Basimbuzi";
@@ -584,7 +584,7 @@ var emailShell = (headerHtml, bodyHtml) => `
             <div style="font-size:10.5px; color:#8a93a6; line-height:1.65; ${FONT}">
               This is an automated message from the SC Basimbuzi receipt system
               (${env.PUBLIC_SITE_URL.replace(/^https?:\/\//, "")}). If you were not expecting it, please ignore it
-              and contact the club. Replies reach the club at sc.basimbuzi@gmail.com.
+              and contact the club. Replies reach the club at sc.basimbuzi1925@gmail.com.
             </div>
           </td></tr>
         </table>
@@ -1617,8 +1617,8 @@ var SYSTEM_OWNER_EMAIL = "nagabapassion@gmail.com";
 var EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 var DEFAULT_SETTINGS = {
   organizationName: "SC Basimbuzi",
-  organizationEmail: "info@scbasimbuzi.org",
-  organizationPhone: "+256 700 123456",
+  organizationEmail: "sc.basimbuzi1925@gmail.com",
+  organizationPhone: "0703643759",
   organizationAddress: "Lugogo Bypass, Kampala, Uganda",
   receiptPrefix: "SB",
   receiptFooter: "Thank you for your payment and support towards SC Basimbuzi.",
@@ -1675,8 +1675,8 @@ var getPublicOrgProfile = async () => {
   const settings = await getSettings();
   return {
     organizationName: String(settings.organizationName || "SC Basimbuzi").trim(),
-    organizationEmail: String(settings.organizationEmail || "info@scbasimbuzi.org").trim(),
-    organizationPhone: String(settings.organizationPhone || "+256703643759").trim(),
+    organizationEmail: String(settings.organizationEmail || "sc.basimbuzi1925@gmail.com").trim(),
+    organizationPhone: String(settings.organizationPhone || "0703643759").trim(),
     organizationAddress: String(settings.organizationAddress || "Kampala, Uganda").trim(),
     logoUrl: sanitizeMediaUrl(settings.logoUrl, "/logo.png")
   };
@@ -2062,7 +2062,7 @@ var login = async (ctx) => {
         return fail(401, {
           success: false,
           authorized: false,
-          message: "No account registered with this email. Please contact the administrator (nagabapassion@gmail.com)."
+          message: "No account registered with this email. Please contact the administrator (sc.basimbuzi1925@gmail.com)."
         });
       }
       return fail(401, {
@@ -2114,7 +2114,7 @@ var sendOtp = async (ctx) => {
     if (!userRow) {
       return fail(403, {
         success: false,
-        error: "No account registered with this email. Please contact the administrator (nagabapassion@gmail.com)."
+        error: "No account registered with this email. Please contact the administrator (sc.basimbuzi1925@gmail.com)."
       });
     }
     if (String(userRow.status || "").toUpperCase() !== "ACTIVE") {
@@ -2196,7 +2196,7 @@ var verifyOtpHandler = async (ctx) => {
       return fail(401, {
         success: false,
         authorized: false,
-        message: "No account registered with this email. Please contact the administrator (nagabapassion@gmail.com)."
+        message: "No account registered with this email. Please contact the administrator (sc.basimbuzi1925@gmail.com)."
       });
     }
     if (String(userRow.status || "").toUpperCase() !== "ACTIVE") {

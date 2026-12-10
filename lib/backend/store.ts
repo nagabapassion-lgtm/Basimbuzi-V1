@@ -26,8 +26,8 @@ export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const DEFAULT_SETTINGS = {
   organizationName: 'SC Basimbuzi',
-  organizationEmail: 'info@scbasimbuzi.org',
-  organizationPhone: '+256 700 123456',
+  organizationEmail: 'sc.basimbuzi1925@gmail.com',
+  organizationPhone: '0703643759',
   organizationAddress: 'Lugogo Bypass, Kampala, Uganda',
   receiptPrefix: 'SB',
   receiptFooter: 'Thank you for your payment and support towards SC Basimbuzi.',
@@ -96,8 +96,8 @@ export const getPublicOrgProfile = async () => {
   const settings = await getSettings();
   return {
     organizationName: String(settings.organizationName || 'SC Basimbuzi').trim(),
-    organizationEmail: String(settings.organizationEmail || 'info@scbasimbuzi.org').trim(),
-    organizationPhone: String(settings.organizationPhone || '+256703643759').trim(),
+    organizationEmail: String(settings.organizationEmail || 'sc.basimbuzi1925@gmail.com').trim(),
+    organizationPhone: String(settings.organizationPhone || '0703643759').trim(),
     organizationAddress: String(settings.organizationAddress || 'Kampala, Uganda').trim(),
     logoUrl: sanitizeMediaUrl(settings.logoUrl, '/logo.png')
   };

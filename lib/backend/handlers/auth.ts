@@ -92,7 +92,7 @@ export const login = async (ctx: HandlerCtx): Promise<HandlerResult> => {
           success: false,
           authorized: false,
           message:
-            'No account registered with this email. Please contact the administrator (nagabapassion@gmail.com).'
+            'No account registered with this email. Please contact the administrator (sc.basimbuzi1925@gmail.com).'
         });
       }
       return fail(401, {
@@ -153,7 +153,7 @@ export const sendOtp = async (ctx: HandlerCtx): Promise<HandlerResult> => {
       return fail(403, {
         success: false,
         error:
-          'No account registered with this email. Please contact the administrator (nagabapassion@gmail.com).'
+          'No account registered with this email. Please contact the administrator (sc.basimbuzi1925@gmail.com).'
       });
     }
     if (String(userRow.status || '').toUpperCase() !== 'ACTIVE') {
@@ -252,7 +252,7 @@ export const verifyOtpHandler = async (ctx: HandlerCtx): Promise<HandlerResult> 
         success: false,
         authorized: false,
         message:
-          'No account registered with this email. Please contact the administrator (nagabapassion@gmail.com).'
+          'No account registered with this email. Please contact the administrator (sc.basimbuzi1925@gmail.com).'
       });
     }
     if (String(userRow.status || '').toUpperCase() !== 'ACTIVE') {

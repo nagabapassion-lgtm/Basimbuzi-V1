@@ -89,7 +89,7 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
   const [orgProfile, setOrgProfile] = useState<PublicOrgProfile>({
     organizationName: settings.organizationName || 'SC Basimbuzi',
     organizationEmail: settings.organizationEmail || 'sc.basimbuzi1925@gmail.com',
-    organizationPhone: settings.organizationPhone || '+256703643759',
+    organizationPhone: settings.organizationPhone || '0703643759',
     organizationAddress: settings.organizationAddress || 'Kampala, Uganda',
     logoUrl: settings.logoUrl || HARDCODED_LOGO_URL
   });

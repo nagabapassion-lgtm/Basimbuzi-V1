@@ -52,7 +52,7 @@ export const PrivacyPage: React.FC = () => {
         <Section title="Who collects your data (the data controller)">
           <p>
             SC Basimbuzi (the club), through its officials, operates this website and the member portal.
-            You can reach the club at <span className="font-semibold">sc.basimbuzi@gmail.com</span> for any
+            You can reach the club at <span className="font-semibold">sc.basimbuzi1925@gmail.com</span> for any
             privacy question or request.
           </p>
         </Section>

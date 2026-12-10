@@ -77,8 +77,8 @@ export async function renderReceiptToImage(
   container.style.zIndex = '-9999';
 
   const orgName = settings.organizationName || 'SC Basimbuzi';
-  const orgEmail = settings.organizationEmail || 'info@scbasimbuzi.org';
-  const orgPhone = settings.organizationPhone || '+256 700 123456';
+  const orgEmail = settings.organizationEmail || 'sc.basimbuzi1925@gmail.com';
+  const orgPhone = settings.organizationPhone || '0703643759';
   const orgAddress = settings.organizationAddress || 'Lugogo Bypass, Kampala, Uganda';
   const formattedAmount = `${Number(receipt.amount).toLocaleString()} UGX`;
   const activeLogo = settings.logoUrl && settings.logoUrl.trim() ? settings.logoUrl : HARDCODED_LOGO_URL;
