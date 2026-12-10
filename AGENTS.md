@@ -209,6 +209,17 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-10 — Switched favicons to the static square PNG
+- Did: replaced the SVG, legacy ICO, and logo-based icon links in `index.html`
+  with `/favicon.png` links for the standard favicon and Apple touch icon.
+  Reused the existing 256x256 square `public/favicon.png`.
+- Why: the owner requested a static 1:1 square PNG favicon and hosted static
+  paths instead of the previous mixed icon sources.
+- Verified: confirmed `public/favicon.png` is 256x256 and the icon markup now
+  uses `/favicon.png` for both favicon and Apple touch icon.
+- Deploy: no action. Frontend-only change; commit/push when ready.
+- Next: verify the favicon in a deployed browser after the next push.
+
 ### 2026-12-09 — Aligned the app to the new scbasimbuzi.site domain
 - Did: updated canonical public URLs in SEO metadata, JSON-LD, server-side
   OpenGraph fallback, settings defaults, staff invite links, email crest links,
