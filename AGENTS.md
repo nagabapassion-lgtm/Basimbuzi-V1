@@ -209,6 +209,25 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-11 — Added explicit Home fixture/result selection
+- Did: added a `featured` flag to club fixtures, a “Show this fixture or result
+  on the Home page” checkbox in the Website CMS fixture editor, and a
+  “Shown on Home page” label in the fixture list. Home now prefers the
+  explicitly featured fixture/result and falls back to the nearest future
+  fixture or latest completed result when none is selected. The backend
+  sanitizes the field and keeps only one featured fixture.
+- Why: the owner wanted to choose exactly which fixture or result appears on
+  the public Home page instead of relying only on date/status automatic
+  selection.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 69/69 including
+  two new fixture-selection tests; `npm.cmd run build` passed with the existing
+  large-chunk warning; `node scripts/test-generated-router.js` passed 9/9;
+  `git diff --check` passed.
+- Deploy: commit/push and redeploy. No database migration or environment
+  variable change is required.
+- Next: edit a fixture/result in Website CMS, select “Show this fixture or
+  result on the Home page,” save, and verify the public Home card.
+
 ### 2026-12-10 — Replaced public reachout details with approved contact
 - Did: changed active public/admin reachout fallbacks and displayed contacts to
   `sc.basimbuzi1925@gmail.com` and `0703643759`. Updated frontend settings

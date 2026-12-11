@@ -305,6 +305,7 @@ export interface ClubFixture {
   venue: string;
   isHome: boolean;
   status: 'UPCOMING' | 'COMPLETED' | 'POSTPONED';
+  featured?: boolean;
   homeScore?: number;
   awayScore?: number;
   summary?: string;

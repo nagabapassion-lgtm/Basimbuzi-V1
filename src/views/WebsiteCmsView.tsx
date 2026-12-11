@@ -201,7 +201,8 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
       time: '16:00',
       venue: content.homeGround || 'Basimbuzi Community Ground',
       isHome: true,
-      status: 'UPCOMING'
+      status: 'UPCOMING',
+      featured: false
     });
   };
 
@@ -210,9 +211,14 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
     if (!editingFixture || !editingFixture.opponent.trim()) return;
 
     const currentFixtures = content.fixtures || [];
-    const nextFixtures = isNewFixture
+    let nextFixtures = isNewFixture
       ? [editingFixture, ...currentFixtures]
       : currentFixtures.map(f => (f.id === editingFixture.id ? editingFixture : f));
+    if (editingFixture.featured) {
+      nextFixtures = nextFixtures.map(f =>
+        f.id === editingFixture.id ? editingFixture : { ...f, featured: false }
+      );
+    }
 
     setEditingFixture(null);
     await persistContent({ ...content, fixtures: nextFixtures }, isNewFixture ? 'Fixture added' : 'Fixture updated');
@@ -472,6 +478,11 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
                         )}
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400">{fix.venue}</div>
+                      {fix.featured && (
+                        <div className="text-xs font-semibold text-blue-600 dark:text-blue-400">
+                          Shown on Home page
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -1245,6 +1256,21 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
                 <span>SC Basimbuzi is Home Team</span>
               </label>
             </div>
+
+            <label className="flex items-start gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(editingFixture.featured)}
+                onChange={e => setEditingFixture({ ...editingFixture, featured: e.target.checked })}
+                className="mt-0.5"
+              />
+              <span>
+                Show this fixture or result on the Home page
+                <span className="block font-normal text-slate-500 dark:text-slate-400 mt-0.5">
+                  Selecting this replaces the current Home-page match.
+                </span>
+              </span>
+            </label>
 
             {editingFixture.status === 'COMPLETED' && (
               <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">

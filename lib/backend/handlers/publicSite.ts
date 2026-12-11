@@ -220,11 +220,19 @@ export const savePublicSite = async (ctx: HandlerCtx): Promise<HandlerResult> =>
           venue: String(fix?.venue || 'Basimbuzi Community Ground').trim().slice(0, 120),
           isHome: Boolean(fix?.isHome),
           status: allowedFixtureStatus.has(fix?.status) ? fix.status : 'UPCOMING',
+          featured: Boolean(fix?.featured),
           homeScore: fix?.homeScore !== undefined && fix?.homeScore !== '' ? Math.max(0, Number(fix.homeScore) || 0) : undefined,
           awayScore: fix?.awayScore !== undefined && fix?.awayScore !== '' ? Math.max(0, Number(fix.awayScore) || 0) : undefined,
           summary: fix?.summary ? String(fix.summary).trim().slice(0, 400) : undefined
         }))
       : DEFAULT_PUBLIC_SITE.fixtures;
+    let hasFeaturedFixture = false;
+    const normalizedFixtures = sanitizedFixtures.map(fixture => {
+      if (!fixture.featured) return fixture;
+      if (hasFeaturedFixture) return { ...fixture, featured: false };
+      hasFeaturedFixture = true;
+      return fixture;
+    });
 
     const sanitizedMerch = Array.isArray(incoming.merch)
       ? incoming.merch.slice(0, 20).map((m: any, idx: number) => ({
@@ -254,7 +262,7 @@ export const savePublicSite = async (ctx: HandlerCtx): Promise<HandlerResult> =>
       membershipTargetLabel: String(incoming.membershipTargetLabel || '2026 Season Membership Contribution').trim().slice(0, 120),
       membershipTargetUgx: Math.max(0, Math.min(100000000, Number(incoming.membershipTargetUgx) || 0)),
       news: sanitizedNews,
-      fixtures: sanitizedFixtures,
+      fixtures: normalizedFixtures,
       merch: sanitizedMerch,
       merchPaymentInfo,
       updatedAt: new Date().toISOString(),

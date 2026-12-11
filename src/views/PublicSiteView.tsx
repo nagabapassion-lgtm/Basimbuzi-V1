@@ -8,6 +8,7 @@ import {
   publicSiteService
 } from '../services/publicSiteService';
 import { ClubNewsPost, NewsCategory, PublicSiteContent } from '../types';
+import { selectHomeFixture } from '../utils/fixtureSelection';
 import { openWhatsAppChat } from '../utils/whatsappReceipt';
 import { FixturesPage } from './public/FixturesPage';
 import { MerchandisePage } from './public/MerchandisePage';
@@ -186,27 +187,12 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
     return publishedNews.filter(n => n.category === newsCategory);
   }, [publishedNews, newsCategory]);
 
-  const upcomingFixtures = useMemo(() => {
-    return (siteContent.fixtures || [])
-      .filter(f => f.status === 'UPCOMING' || f.status === 'POSTPONED')
-      .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-  }, [siteContent.fixtures]);
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const nextMatch = upcomingFixtures.find(f => {
-    const date = new Date(`${f.date}T00:00:00`);
-    return !Number.isNaN(date.getTime()) && date >= today;
-  }) || null;
-
-  const latestResult = useMemo(() => {
-    return (siteContent.fixtures || [])
-      .filter(f => f.status === 'COMPLETED')
-      .sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0] || null;
-  }, [siteContent.fixtures]);
-
-  const featuredFixture = nextMatch || latestResult;
-  const isUpcomingFixture = Boolean(nextMatch);
+  const homeFixtureSelection = useMemo(
+    () => selectHomeFixture(siteContent.fixtures || []),
+    [siteContent.fixtures]
+  );
+  const featuredFixture = homeFixtureSelection.fixture;
+  const isUpcomingFixture = homeFixtureSelection.isUpcoming;
   const formatReadableDate = (dateStr?: string) => {
     if (!dateStr) return '';
     const parsed = new Date(`${dateStr}T00:00:00`);

@@ -3426,10 +3426,18 @@ var savePublicSite = async (ctx) => {
       venue: String(fix?.venue || "Basimbuzi Community Ground").trim().slice(0, 120),
       isHome: Boolean(fix?.isHome),
       status: allowedFixtureStatus.has(fix?.status) ? fix.status : "UPCOMING",
+      featured: Boolean(fix?.featured),
       homeScore: fix?.homeScore !== void 0 && fix?.homeScore !== "" ? Math.max(0, Number(fix.homeScore) || 0) : void 0,
       awayScore: fix?.awayScore !== void 0 && fix?.awayScore !== "" ? Math.max(0, Number(fix.awayScore) || 0) : void 0,
       summary: fix?.summary ? String(fix.summary).trim().slice(0, 400) : void 0
     })) : DEFAULT_PUBLIC_SITE.fixtures;
+    let hasFeaturedFixture = false;
+    const normalizedFixtures = sanitizedFixtures.map((fixture) => {
+      if (!fixture.featured) return fixture;
+      if (hasFeaturedFixture) return { ...fixture, featured: false };
+      hasFeaturedFixture = true;
+      return fixture;
+    });
     const sanitizedMerch = Array.isArray(incoming.merch) ? incoming.merch.slice(0, 20).map((m, idx) => ({
       id: String(m?.id || `merch-${Date.now()}-${idx}`).slice(0, 64),
       name: String(m?.name || "Club Jersey").trim().slice(0, 100),
@@ -3452,7 +3460,7 @@ var savePublicSite = async (ctx) => {
       membershipTargetLabel: String(incoming.membershipTargetLabel || "2026 Season Membership Contribution").trim().slice(0, 120),
       membershipTargetUgx: Math.max(0, Math.min(1e8, Number(incoming.membershipTargetUgx) || 0)),
       news: sanitizedNews,
-      fixtures: sanitizedFixtures,
+      fixtures: normalizedFixtures,
       merch: sanitizedMerch,
       merchPaymentInfo,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
