@@ -55,8 +55,9 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
   const [selectedSizes, setSelectedSizes] = useState<Record<string, string>>({});
   const [orderItem, setOrderItem] = useState<ClubMerchItem | null>(null);
 
-  // Member sign-in (in-memory session, same model as the /me portal)
-  const [session, setSession] = useState<MemberAuthSession | null>(null);
+  const [session, setSession] = useState<MemberAuthSession | null>(
+    () => publicSiteService.getStoredMemberSession()
+  );
   const [loginStep, setLoginStep] = useState<'email' | 'code'>('email');
   const [emailInput, setEmailInput] = useState('');
   const [codeInput, setCodeInput] = useState('');
@@ -88,6 +89,13 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
     setOrdersLoading(true);
     const res = await publicSiteService.fetchMyMerchOrders(token);
     setOrdersLoading(false);
+    if (res?.unauthorized) {
+      publicSiteService.clearMemberSession();
+      setSession(null);
+      setMyOrders([]);
+      setAuthError('Your member session expired. Please sign in again.');
+      return;
+    }
     if (res && res.success && res.data) {
       setMyOrders((res.data.orders || []) as OrderRow[]);
     }
@@ -149,7 +157,9 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
     const res = await publicSiteService.verifyMemberLoginCode(emailInput.trim().toLowerCase(), clean);
     setAuthBusy(false);
     if (res.success && res.token && res.member) {
-      setSession({ token: res.token, member: res.member });
+      const nextSession = { token: res.token, member: res.member };
+      publicSiteService.storeMemberSession(nextSession);
+      setSession(nextSession);
       setAuthNotice(null);
     } else {
       setAuthError(res.error || 'Could not verify the code.');
@@ -463,7 +473,7 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
             <div className="flex items-center gap-3">
               {ordersLoading && <Loader2 className="w-4 h-4 animate-spin text-blue-600" />}
               <span className="text-[11px] text-slate-400">Signed in as {session.member.email}</span>
-              <button type="button" onClick={() => { setSession(null); setMyOrders([]); }} className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer">Sign out</button>
+              <button type="button" onClick={() => { publicSiteService.clearMemberSession(); setSession(null); setMyOrders([]); }} className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer">Sign out</button>
             </div>
           </div>
           {myOrders.length === 0 ? (

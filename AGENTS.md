@@ -209,6 +209,24 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-11 — Persisted member sessions across app switching
+- Did: changed the member portal and member merchandise sign-in state from
+  React-memory-only storage to a shared, expiry-aware local-storage session.
+  The session is restored on page reload/app resume, rejected when the signed
+  token has expired, and cleared on sign-out or server authorization failure.
+  Added focused persistence tests.
+- Why: members were logged out whenever the browser page was suspended or
+  terminated by switching apps because the 12-hour token existed only in React
+  state.
+- Verified: `npm.cmd run lint` passed; `npm.cmd test` passed 71/71 including
+  two new member-session persistence tests; `npm.cmd run build` passed with
+  the existing large-chunk warning; `node scripts/test-generated-router.js`
+  passed 9/9; `git diff --check` passed.
+- Deploy: commit/push and redeploy. No database migration or environment
+  variable change is required.
+- Next: after deployment, sign in to `/me`, switch to another app and return,
+  then confirm the member remains signed in until the 12-hour token expires.
+
 ### 2026-12-11 — Added explicit Home fixture/result selection
 - Did: added a `featured` flag to club fixtures, a “Show this fixture or result
   on the Home page” checkbox in the Website CMS fixture editor, and a

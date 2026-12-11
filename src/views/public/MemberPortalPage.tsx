@@ -75,8 +75,9 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
   const [claimSubmitting, setClaimSubmitting] = useState(false);
   const [claimSubmittedMsg, setClaimSubmittedMsg] = useState<string | null>(null);
 
-  // Session token stored strictly in React state (in-memory only, never localStorage)
-  const [session, setSession] = useState<MemberAuthSession | null>(null);
+  const [session, setSession] = useState<MemberAuthSession | null>(
+    () => publicSiteService.getStoredMemberSession()
+  );
 
   // Step 1 & 2 Email Magic Code Auth State
   const [loginStep, setLoginStep] = useState<'email' | 'code'>('email');
@@ -147,6 +148,7 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
   }, [claimToken]);
 
   const handleSignOut = useCallback(() => {
+    publicSiteService.clearMemberSession();
     setSession(null);
     setPaymentSummary(null);
     setVerifyResult(null);
@@ -361,7 +363,9 @@ export const MemberPortalPage: React.FC<MemberPortalPageProps> = ({
     setAuthBusy(false);
 
     if (res.success && res.token && res.member) {
-      setSession({ token: res.token, member: res.member });
+      const nextSession = { token: res.token, member: res.member };
+      publicSiteService.storeMemberSession(nextSession);
+      setSession(nextSession);
       setCodeInput('');
       setAuthNotice(null);
     } else {

@@ -1,5 +1,10 @@
 import { Member, MemberClaimInfo, MemberGender, MemberPaymentSummary, PublicSiteContent, SupporterInquiry } from '../types';
 import { safeFetchJson, safeFetchMutation } from '../utils/apiFetch';
+import {
+  clearMemberSession,
+  readMemberSession,
+  writeMemberSession
+} from '../utils/memberSession';
 import { resolveClubImageUrl } from '../assets/clubImages';
 
 export interface PublicOrgProfile {
@@ -34,6 +39,15 @@ export interface MemberAuthSession {
     name: string;
   };
 }
+
+const getBrowserLocalStorage = (): Storage | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
 
 export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
   heroHeadline: 'Pride of the Community. Built on Unity and Football.',
@@ -196,6 +210,21 @@ const writeCachedSiteToStorage = (content: PublicSiteContent, isAdminPayload: bo
 };
 
 export const publicSiteService = {
+  getStoredMemberSession(): MemberAuthSession | null {
+    const storage = getBrowserLocalStorage();
+    return storage ? readMemberSession(storage) : null;
+  },
+
+  storeMemberSession(session: MemberAuthSession): void {
+    const storage = getBrowserLocalStorage();
+    if (storage) writeMemberSession(storage, session);
+  },
+
+  clearMemberSession(): void {
+    const storage = getBrowserLocalStorage();
+    if (storage) clearMemberSession(storage);
+  },
+
   getCachedPublicSite(includeDrafts: boolean = false): PublicSiteContent | null {
     if (includeDrafts) {
       return readCachedSiteFromStorage(ADMIN_SITE_CACHE_KEY) || readCachedSiteFromStorage(PUBLIC_SITE_CACHE_KEY);
