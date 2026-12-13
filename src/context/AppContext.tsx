@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode, useMemo, useRef } from 'react';
+import type { SyncMeta } from '../utils/syncStatus';
 import { 
   User, 
   Transaction, 
@@ -33,6 +34,11 @@ interface AppContextType {
   isLoading: boolean;
   isSyncing: boolean;
   lastSyncedAt: Date | null;
+  /** 'live' = the ledger shown is a fresh central database copy. 'cached' = the
+   *  central database could not be reached and a saved offline copy is shown. */
+  dataSource: 'live' | 'cached';
+  /** When that saved copy was last fully synced (null when live/unknown). */
+  cachedSince: Date | null;
   theme: ThemeMode;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
@@ -203,6 +209,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Fast Instant-Load Cache (0ms perceived wait time)
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  // Honesty flags: 'cached' means the numbers on screen come from the local
+  // saved ledger, NOT from a successful central-database sync.
+  const [dataSource, setDataSource] = useState<'live' | 'cached'>('cached');
+  const [cachedSince, setCachedSince] = useState<Date | null>(null);
 
   const [transactions, setTransactions] = useState<Transaction[]>(() => api.getStoredTransactions());
   const [members, setMembers] = useState<Member[]>([]);
@@ -364,7 +374,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
-  const loadDataForUser = useCallback(async (user: User, showFullSpinner: boolean = false) => {
+  const loadDataForUser = useCallback(async (user: User, showFullSpinner: boolean = false): Promise<SyncMeta> => {
     try {
       if (showFullSpinner) {
         setIsLoading(true);
@@ -382,11 +392,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (membersRes && membersRes.success && membersRes.data) {
         setMembers(membersRes.data);
       }
-      setLastSyncedAt(new Date());
-    } catch {
-      if (showFullSpinner) {
-        addToast('Failed to sync latest data', 'error');
+      if (data.source === 'live') {
+        setDataSource('live');
+        setCachedSince(null);
+        setLastSyncedAt(new Date());
+      } else {
+        // The central database was unreachable — the ledger just served is the
+        // locally saved copy, which may be days old. Report it instead of
+        // pretending the sync succeeded.
+        setDataSource('cached');
+        setCachedSince(data.lastSyncAt ? new Date(data.lastSyncAt) : null);
       }
+      return { source: data.source, lastSyncAt: data.lastSyncAt };
+    } catch {
+      setDataSource('cached');
+      return { source: 'cached', lastSyncAt: null };
     } finally {
       if (showFullSpinner) {
         setIsLoading(false);
@@ -492,10 +512,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const refreshData = useCallback(async () => {
     if (currentUser) {
-      await loadDataForUser(currentUser, false);
-      addToast('Synced latest records from the central database', 'success');
+      const meta = await loadDataForUser(currentUser, false);
+      if (meta.source === 'live') {
+        addToast('Synced latest records from the central database', 'success');
+      } else {
+        addToast(
+          meta.lastSyncAt
+            ? `Could not reach the central database — showing saved data from ${new Date(meta.lastSyncAt).toLocaleString()}`
+            : 'Could not reach the central database — showing saved offline data',
+          'error'
+        );
+      }
     }
   }, [currentUser, loadDataForUser, addToast]);
+
+  // SELF-HEAL: when the connection comes back after being down and the screen
+  // is still showing saved offline data, quietly pull the central ledger again
+  // so the stale banner clears itself without the user having to know.
+  const prevConnectedRef = useRef(isLiveBackend);
+  useEffect(() => {
+    const wasConnected = prevConnectedRef.current;
+    prevConnectedRef.current = isLiveBackend;
+    if (!wasConnected && isLiveBackend && currentUser && dataSource === 'cached') {
+      void loadDataForUser(currentUser, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLiveBackend]);
 
   // Initial Auth session verification on load without flashing Access Denied
   useEffect(() => {
@@ -871,6 +913,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         isLoading,
         isSyncing,
         lastSyncedAt,
+        dataSource,
+        cachedSince,
         theme,
         toggleTheme,
         setTheme,

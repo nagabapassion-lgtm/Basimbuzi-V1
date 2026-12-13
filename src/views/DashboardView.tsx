@@ -106,7 +106,9 @@ export const DashboardView: React.FC = () => {
     refreshData,
     isLiveBackend,
     settings,
-    ledgerMetrics
+    ledgerMetrics,
+    dataSource,
+    cachedSince
   } = useApp();
 
   const isOwner = currentUser?.role === 'OWNER';
@@ -260,6 +262,33 @@ export const DashboardView: React.FC = () => {
           </motion.button>
         </div>
       </motion.div>
+
+      {/* ================= STALE-DATA BANNER =================
+          Shown when the ledger on screen is the locally saved copy because the
+          central database could not be reached. Prevents a repeat of the
+          "phone showed a deleted receipt" incident going unnoticed. */}
+      {dataSource === 'cached' && (
+        <div
+          id="dashboard-stale-banner"
+          className="flex items-start sm:items-center gap-3 px-4 py-3 rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300"
+          role="alert"
+        >
+          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 sm:mt-0 text-amber-500" />
+          <div className="text-xs sm:text-sm leading-relaxed">
+            <span className="font-bold">You are viewing saved offline data</span>
+            {cachedSince ? ` from ${cachedSince.toLocaleString()}` : ''}
+            {' '}— the central database could not be reached, so these totals may be out of date.
+            {' '}
+            <button
+              onClick={refreshData}
+              disabled={isSyncing}
+              className="underline font-semibold hover:text-amber-900 dark:hover:text-amber-200 disabled:opacity-50 cursor-pointer"
+            >
+              {isSyncing ? 'Syncing…' : 'Tap here to sync now'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ================= 2. KPI METRICS CARDS: INTEGRATED FINANCIAL LEDGER ================= */}
       <motion.div 

@@ -24,6 +24,7 @@ import {
   resolveCanonicalMemberNameKey
 } from '../utils/ledgerReconciliation';
 import { safeFetchJson, safeFetchMutation, setAuthTokenForRequests } from '../utils/apiFetch';
+import { stampLiveSync, readLastSyncAt } from '../utils/syncStatus';
 
 const STORAGE_KEYS = {
   LOCAL_TXS: 'sc_basimbuzi_txs_v2',
@@ -129,6 +130,8 @@ class ApiClient {
     transactions: Transaction[];
     users: User[];
     auditLogs: AuditLogEntry[];
+    source: 'live' | 'cached';
+    lastSyncAt: number | null;
   }> | null = null;
 
   constructor() {
@@ -658,6 +661,7 @@ class ApiClient {
       try {
         if (transactions.length > 0) {
           localStorage.setItem(STORAGE_KEYS.LOCAL_TXS, JSON.stringify(transactions));
+          stampLiveSync(localStorage);
         }
       } catch {}
       return {
@@ -680,6 +684,10 @@ class ApiClient {
     transactions: Transaction[];
     users: User[];
     auditLogs: AuditLogEntry[];
+    /** 'live' = fresh central database copy; 'cached' = saved offline data. */
+    source: 'live' | 'cached';
+    /** When the served cache was last fully synced (null when live/unknown). */
+    lastSyncAt: number | null;
   }> {
     if (this.initialDataPromise) {
       return this.initialDataPromise;
@@ -708,22 +716,31 @@ class ApiClient {
             localStorage.setItem(STORAGE_KEYS.LOCAL_TXS, JSON.stringify(transactions));
             localStorage.setItem(STORAGE_KEYS.LOCAL_AUDIT, JSON.stringify(auditLogs));
             this.persistUsersWithoutPasswords(users);
+            // The local ledger is now a fresh central copy — stamp the time so
+            // any later offline fallback can honestly say how old it is.
+            stampLiveSync(localStorage);
           } catch {}
 
           if (limit > 0 && transactions.length > limit) {
-            return { settings, transactions: transactions.slice(0, limit), users, auditLogs };
+            return { settings, transactions: transactions.slice(0, limit), users, auditLogs, source: 'live' as const, lastSyncAt: null };
           }
-          return { settings, transactions, users, auditLogs };
+          return { settings, transactions, users, auditLogs, source: 'live' as const, lastSyncAt: null };
         }
       } catch {
         // Fall through to cached data below (offline tolerance)
       }
 
+      // OFFLINE FALLBACK: the central database could not be reached, so the
+      // dashboard is about to render the LOCAL saved ledger. That data can be
+      // days old (it still contains receipts deleted on other devices), so the
+      // result is explicitly marked 'cached' and the UI must say so.
       return {
         settings: this.getStoredSettings(),
         transactions: this.getStoredTransactions(),
         users: this.getStoredUsers(),
-        auditLogs: this.getStoredAuditLogs()
+        auditLogs: this.getStoredAuditLogs(),
+        source: 'cached' as const,
+        lastSyncAt: readLastSyncAt(localStorage)
       };
     })();
 

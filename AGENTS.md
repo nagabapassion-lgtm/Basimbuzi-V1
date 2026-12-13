@@ -220,6 +220,48 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-13 — Honest sync: the dashboard can no longer silently show stale saved data
+- Did: diagnosed the owner's PC-vs-phone mismatch (PC net 12,689,000 vs phone
+  12,700,000). A direct live Supabase query confirms the PC is correct
+  (384 txs: inflow 14,424,000, outflow 1,735,000). The phone was rendering its
+  localStorage ledger: its last full sync was on Dec 4 before receipt
+  SB-2026-00067 (UGX 11,000) was deleted (audit_log id 29, Dec 4 22:33), and
+  the Dec-8 receipts SB-00068–00075 (+5,394,000) were issued from that phone
+  and appended locally — giving exactly 12,700,000. Root cause:
+  `getInitialData()` silently fell back to the cached ledger whenever
+  `/api/bootstrap` failed, while `loadDataForUser` still stamped "synced" and
+  the refresh toast claimed success. Fix: new `src/utils/syncStatus.ts` stamps
+  a freshness time (`sc_basimbuzi_last_sync_v2`) on every successful full
+  central sync; `getInitialData` now returns `source: 'live' | 'cached'` plus
+  `lastSyncAt`; AppContext tracks `dataSource`/`cachedSince`, sets
+  `lastSyncedAt` only on live data, and the refresh toast tells the truth; the
+  header shows an amber "Saved data" chip and the dashboard an amber
+  stale-data banner with a sync button; the app auto re-syncs when
+  connectivity returns while cached.
+- Why: the owner's phone displayed a deleted receipt for 9 days without any
+  indication that it was looking at saved offline data.
+- Verified: `npx tsc --noEmit` clean; `npm test` 77/77 including 5 new tests
+  in `tests/sync-status.test.ts` (stamp utils + cached/live bootstrap
+  reporting); `npm run build` passed with the existing large-chunk warning;
+  `node scripts/test-generated-router.js` 9/9; Playwright visual check — stale
+  state shows banner + chip + 12,700,000, after a successful sync the banner
+  clears and the dashboard shows 12,689,000. NOTE: an orphaned
+  `tests/security-hardening.test.ts` from the PARKED (unshipped) 2026-12-09
+  security pass was failing against the deployed `auth.ts` (which still falls
+  back to the public `sc-basimbuzi-dev-session-secret` constant); it moved to
+  `parked/security-hardening.test.ts` and must not be re-enabled until that
+  pass ships.
+- Deploy: zip `basimbuzi-honest-sync-fix.zip` → extract → commit → push. No
+  database or environment-variable changes. After deploy, open `/admin` on the
+  phone with internet and tap sync (or simply reload): the totals drop to
+  12,689,000 when the phantom SB-2026-00067 finally leaves the cache — that
+  11,000 drop is EXPECTED, the receipt was deleted on Dec 4.
+- Next: parked work still pending — 2026-12-09 security hardening (derived
+  SESSION_SECRET fallback, rate limiting; see `parked/` + SECURITY-AUDIT.md)
+  and the Google Form member importer (`scripts/import-google-form.mjs`).
+  Optional follow-up: slim the `/api/bootstrap` payload (384 txs + 296 members
+  + full audit log) to reduce big-response failures on mobile networks.
+
 ### 2026-12-13 — Fixed fresh-incognito Supabase session loading
 - Did: added an in-memory bearer-token fallback for API requests when
   `localStorage` is unavailable, so a successful staff login can still authorize

@@ -5,7 +5,8 @@ import {
   Menu, 
   RotateCw, 
   PlusCircle, 
-  ExternalLink
+  ExternalLink,
+  WifiOff
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -22,7 +23,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onOpenPublicSit
     settings,
     setLastGeneratedReceipt,
     currentUser,
-    userPermissions
+    userPermissions,
+    dataSource,
+    cachedSince
   } = useApp();
 
   const canIssueReceipts = currentUser?.role !== 'MEDIA' || Boolean(userPermissions.canIssueReceipts);
@@ -83,6 +86,24 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onOpenPublicSit
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
+        {/* Honest staleness chip: the ledger on screen is the saved offline copy */}
+        {dataSource === 'cached' && (
+          <button
+            id="btn-offline-data-chip"
+            onClick={refreshData}
+            disabled={isLoading}
+            title={
+              cachedSince
+                ? `Showing saved offline data from ${cachedSince.toLocaleString()}. Tap to sync with the central database.`
+                : 'Showing saved offline data. Tap to sync with the central database.'
+            }
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl border border-amber-300 dark:border-amber-500/50 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/20 transition cursor-pointer"
+          >
+            <WifiOff className="w-3.5 h-3.5" />
+            <span>Saved data</span>
+          </button>
+        )}
+
         {/* Refresh button */}
         <button
           id="btn-header-refresh"
