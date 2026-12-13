@@ -4,7 +4,8 @@ import { requireStaff } from '../auth';
 import { brevoStatus, emailStatus } from '../email';
 import {
   getSettings,
-  isPlaceholderMemberEmail,
+  isPlaceholderMemberEmailFromContext,
+  loadPayerEmailContext,
   logAudit,
   nowDateStr,
   nowTimeStr
@@ -140,20 +141,26 @@ export const bootstrap = async (ctx: HandlerCtx): Promise<HandlerResult> => {
     const auth = await requireStaff(ctx);
     if (auth.ok === false) return auth.response;
 
-    const [settings, txRows, userRows, auditRows] = await Promise.all([
+    // Payer-email context loads ONCE alongside the data queries. Per-row
+    // isPlaceholderMemberEmail calls made bootstrap slower with every receipt
+    // issued (one members ilike + two app_users queries per email) until the
+    // whole call outgrew the 8.5 s invocation guard and every device fell back
+    // to saved offline data.
+    const [settings, txRows, userRows, auditRows, payerCtx] = await Promise.all([
       getSettings(),
       getDb().from('transactions').select('*').limit(20000),
       getDb()
         .from('app_users')
         .select('id, name, email, role, status, permissions, created_at')
         .order('created_at', { ascending: true }),
-      getDb().from('audit_log').select('*').order('id', { ascending: false }).limit(500)
+      getDb().from('audit_log').select('*').order('id', { ascending: false }).limit(500),
+      loadPayerEmailContext()
     ]);
 
     const transactions = [];
     for (const row of txRows.data || []) {
       const tx = mapTxRow(row);
-      if (tx.email && (await isPlaceholderMemberEmail(tx.email, tx.payerName))) {
+      if (tx.email && isPlaceholderMemberEmailFromContext(tx.email, tx.payerName, payerCtx)) {
         tx.email = '';
         tx.emailStatus = 'NOT_PROVIDED';
       }

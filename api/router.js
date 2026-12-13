@@ -1723,6 +1723,24 @@ var isPlaceholderMemberEmail = async (email, payerName) => {
   ]);
   return isStaffOrPlaceholderEmail(clean2, payerName, staffEmails, staffOwners);
 };
+var loadPayerEmailContext = async () => {
+  const [membersRes, staffEmails, staffOwners] = await Promise.all([
+    getDb().from("members").select("email"),
+    getStaffEmailsList(),
+    getStaffOwnersMap()
+  ]);
+  if (membersRes.error) throw new Error(membersRes.error.message);
+  const memberEmails = new Set(
+    (membersRes.data || []).map((m) => String(m?.email || "").trim().toLowerCase()).filter(Boolean)
+  );
+  return { memberEmails, staffEmails, staffOwners };
+};
+var isPlaceholderMemberEmailFromContext = (email, payerName, ctx) => {
+  const clean2 = String(email || "").trim().toLowerCase();
+  if (!clean2) return true;
+  if (ctx.memberEmails.has(clean2)) return false;
+  return isStaffOrPlaceholderEmail(clean2, payerName, ctx.staffEmails, ctx.staffOwners);
+};
 var memberRowToMember = (row) => ({
   id: String(row.id || ""),
   memberId: String(row.member_id || row.id || ""),
@@ -2766,9 +2784,15 @@ var historicalTransactions = async (ctx) => {
     if (auth.ok === false) return auth.response;
     void ctx.headers["x-operator-email"];
     const rows = await fetchAllTxRows();
+    const payerCtx = await loadPayerEmailContext();
     const list = [];
     for (const row of rows) {
-      list.push(await sanitizeTxForClient(row));
+      const tx = mapTxRow(row);
+      if (tx.email && isPlaceholderMemberEmailFromContext(tx.email, tx.payerName, payerCtx)) {
+        tx.email = "";
+        tx.emailStatus = "NOT_PROVIDED";
+      }
+      list.push(tx);
     }
     list.sort((a, b) => compareTransactions(a, b, "desc"));
     return ok({
@@ -3070,16 +3094,17 @@ var bootstrap = async (ctx) => {
   try {
     const auth = await requireStaff(ctx);
     if (auth.ok === false) return auth.response;
-    const [settings, txRows, userRows, auditRows] = await Promise.all([
+    const [settings, txRows, userRows, auditRows, payerCtx] = await Promise.all([
       getSettings(),
       getDb().from("transactions").select("*").limit(2e4),
       getDb().from("app_users").select("id, name, email, role, status, permissions, created_at").order("created_at", { ascending: true }),
-      getDb().from("audit_log").select("*").order("id", { ascending: false }).limit(500)
+      getDb().from("audit_log").select("*").order("id", { ascending: false }).limit(500),
+      loadPayerEmailContext()
     ]);
     const transactions = [];
     for (const row of txRows.data || []) {
       const tx = mapTxRow(row);
-      if (tx.email && await isPlaceholderMemberEmail(tx.email, tx.payerName)) {
+      if (tx.email && isPlaceholderMemberEmailFromContext(tx.email, tx.payerName, payerCtx)) {
         tx.email = "";
         tx.emailStatus = "NOT_PROVIDED";
       }

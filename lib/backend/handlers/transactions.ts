@@ -5,6 +5,8 @@ import { describeEmailFailure, isEmailEnabled, sendReceiptEmail } from '../email
 import {
   getSettings,
   isPlaceholderMemberEmail,
+  isPlaceholderMemberEmailFromContext,
+  loadPayerEmailContext,
   logAudit,
   nextReceiptNumber,
   nowDateStr,
@@ -53,9 +55,18 @@ export const historicalTransactions = async (ctx: HandlerCtx): Promise<HandlerRe
     void ctx.headers['x-operator-email']; // logging only
 
     const rows = await fetchAllTxRows();
+    const payerCtx = await loadPayerEmailContext();
     const list = [];
     for (const row of rows) {
-      list.push(await sanitizeTxForClient(row));
+      // Same bulk classification as /api/bootstrap: deciding per row with
+      // isPlaceholderMemberEmail fired 1-3 Supabase queries per transaction
+      // and made this endpoint slow down as the ledger grew.
+      const tx = mapTxRow(row);
+      if (tx.email && isPlaceholderMemberEmailFromContext(tx.email, tx.payerName, payerCtx)) {
+        tx.email = '';
+        tx.emailStatus = 'NOT_PROVIDED';
+      }
+      list.push(tx);
     }
     list.sort((a, b) => compareTransactions(a, b, 'desc'));
 

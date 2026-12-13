@@ -176,6 +176,55 @@ export const isPlaceholderMemberEmail = async (
   return isStaffOrPlaceholderEmail(clean, payerName, staffEmails, staffOwners);
 };
 
+/**
+ * Preloaded context for classifying MANY payer emails in memory.
+ *
+ * WHY: /api/bootstrap and /api/historical-transactions used to classify every
+ * transaction through isPlaceholderMemberEmail, which fires one `members`
+ * ilike query per email (+ two uncached `app_users` queries per miss). As the
+ * ledger grew past ~60 email-bearing receipts, that became 100+ sequential
+ * roundtrips (~150-250 ms each from Vercel), pushing bootstrap past the 8.5 s
+ * invocation guard — every device then fell back to its saved offline ledger
+ * and the dashboard showed the amber "central database cannot be reached"
+ * banner. Load member + staff emails ONCE here and decide in memory instead.
+ */
+export interface PayerEmailContext {
+  memberEmails: Set<string>;
+  staffEmails: string[];
+  staffOwners: Record<string, string>;
+}
+
+export const loadPayerEmailContext = async (): Promise<PayerEmailContext> => {
+  const [membersRes, staffEmails, staffOwners] = await Promise.all([
+    getDb().from('members').select('email'),
+    getStaffEmailsList(),
+    getStaffOwnersMap()
+  ]);
+  if (membersRes.error) throw new Error(membersRes.error.message);
+  const memberEmails = new Set<string>(
+    (membersRes.data || [])
+      .map((m: any) => String(m?.email || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  return { memberEmails, staffEmails, staffOwners };
+};
+
+/**
+ * Sync twin of isPlaceholderMemberEmail for callers that already hold a
+ * PayerEmailContext. Same semantics: empty/synthetic/staff emails are
+ * "placeholder"; a real member email passes through untouched.
+ */
+export const isPlaceholderMemberEmailFromContext = (
+  email: unknown,
+  payerName: unknown,
+  ctx: PayerEmailContext
+): boolean => {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return true;
+  if (ctx.memberEmails.has(clean)) return false;
+  return isStaffOrPlaceholderEmail(clean, payerName, ctx.staffEmails, ctx.staffOwners);
+};
+
 // ---------------------------------------------------------------------------
 // Members: derived totals (ports server.ts sanitizeMemberForClient)
 // ---------------------------------------------------------------------------

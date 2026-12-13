@@ -99,6 +99,12 @@ configured the app falls back to on-screen devCodes.
    use an in-memory fallback in `src/utils/apiFetch.ts`; `api.ts` must set that
    fallback before writing to `localStorage`. Never remove it or rely only on
    persistent browser storage for `/api/bootstrap` authorization.
+10. **Never await a DB query per row in a list endpoint.** Cost scales with
+   the ledger: bootstrap classified 384 transactions with 1–3 queries per
+   row until the call outgrew the 8.5 s guard and every device fell back to
+   offline data (2026-12-13). Bulk-load reference data once
+   (`loadPayerEmailContext()` in `lib/backend/store.ts`) and classify in
+   memory.
 
 ## 4. Current state (verified 2026-12-13)
 
@@ -110,16 +116,17 @@ configured the app falls back to on-screen devCodes.
   see §5) + 7 expense vouchers (`EXP-2026-00001..00007`, UGX 1,735,000,
   imported 2026-12-03 from the old system's CSV export) + 7 additional rows
   that have not yet been reconciled to an owner-provided export.
-- **Total inflow: UGX 9,041,000. Total outflow (expenses): UGX 1,735,000.
-  Net (opening balance 0 + inflow − outflow): UGX 7,306,000.** These exact
-  totals were last verified 2026-12-03; the 7 additional rows are not yet
-  reconciled. Expenses were
+- **Total inflow: UGX 14,424,000. Total outflow (expenses): UGX 1,735,000.
+  Net (opening balance 0 + inflow − outflow): UGX 12,689,000.** Verified
+  2026-12-13 via `/api/health` + a live `/api/export/ledger.csv` pull (384
+  rows). Expenses were
   imported from `SC_Basimbuzi_Transactions_2026-12-03.csv` (the old system's
   export the owner provided); amounts stored positive, type OUTFLOW. The 7
   vouchers were all recorded on 2026-11-21 (URSB registration, pitch hire,
   logo, success cards, turf, procurement).
 - Receipt numbering: Postgres function `next_receipt_number(scope)`;
-  `receipt_counters` now `SB-2026 → 66` (next receipt `SB-2026-00067`) and
+  `receipt_counters` now `SB-2026 → 75` (next receipt `SB-2026-00076`;
+  SB-2026-00067 was deleted 2026-12-04 and the counter does not roll back) and
   `EXP-2026 → 7` (next voucher `EXP-2026-00008`).
 
 **Members:** 296 (verified 2026-12-13 via `/api/health`). The exact
@@ -219,6 +226,48 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 ```
 
 ## 7. Session Log
+
+### 2026-12-13 — Bootstrap N+1 timeout: every device fell back to saved offline data
+- Did: diagnosed why BOTH the owner's PC and phone showed the amber
+  "central database cannot be reached" banner with the offline-data popup.
+  Live probes: `/api/health` 200 (~1.3 s) and `/api/auth/login` 200, but
+  `/api/bootstrap` returned 503 ("The request took too long...") on 4/4
+  attempts at ~8.8–9.1 s — the 8.5 s invocation guard in `vercel-entry.ts`
+  tripping. Root cause: the bootstrap handler classified each of the 384
+  transactions through `isPlaceholderMemberEmail`, which fires one `members`
+  ilike query per email-bearing receipt (66 of 384 rows per the live CSV
+  export) plus two UNCACHED `app_users` queries per miss — roughly 100–160
+  sequential roundtrips at ~150–250 ms each. The call grew slower with every
+  receipt issued until it could not finish inside the guard; the honest-sync
+  UI then correctly (but confusingly) reported offline mode on every device.
+  `/api/historical-transactions` had the identical per-row loop. Fix:
+  `lib/backend/store.ts` adds `loadPayerEmailContext()` (member emails +
+  staff lists loaded once, in parallel with the data queries) and the sync
+  `isPlaceholderMemberEmailFromContext()`;
+  `lib/backend/handlers/misc.ts` (bootstrap) and
+  `lib/backend/handlers/transactions.ts` (historical) now classify in memory.
+  Added `tests/payer-email-context.test.ts` (4 tests) pinning the classifier
+  semantics (empty/synthetic → strip; member emails case-insensitive → keep;
+  staff email as another person's payer → strip; self-receipt → keep).
+  §4 totals refreshed to the verified 2026-12-13 numbers.
+- Why: the sync-honesty banner worked as designed, but its trigger was a
+  real server-side timeout — with perfect connectivity the dashboard still
+  looked offline, and the phone kept its stale 12,700,000 ledger.
+- Verified: `npx tsc --noEmit` clean except the parked rate-limit baseline;
+  `npm test` 81/81; router rebuilt (315.8 kb, contains
+  `loadPayerEmailContext`, no stray identifiers);
+  `node scripts/test-generated-router.js` 9/9; live `/api/health` 200,
+  `/api/export/ledger.csv` 200 (72 KB, 384 rows). Post-deploy re-probe of
+  `/api/bootstrap` still pending.
+- Deploy: zip `basimbuzi-bootstrap-timeout-fix.zip` → extract → commit →
+  push → Vercel deploys. No database or environment-variable changes. After
+  deploy: reload `/admin` on the PC and the phone with internet — the amber
+  banner clears and both devices show 12,689,000 straight from the central
+  database (the phone's phantom 11,000 leaves with its first real sync).
+- Next: bootstrap now costs ~6 parallel queries; its payload (384 txs +
+  500 audit rows) is the remaining weight — acceptable today, but if mobile
+  sync ever struggles again, slim the audit slice or add `?since=` deltas.
+  Parked work unchanged (security hardening, Google Form importer).
 
 ### 2026-12-13 — Honest sync: the dashboard can no longer silently show stale saved data
 - Did: diagnosed the owner's PC-vs-phone mismatch (PC net 12,689,000 vs phone
