@@ -50,9 +50,8 @@ export const UserManagementView: React.FC = () => {
     user?: User;
     message: string;
     details?: {
-      gasConnected: boolean;
       localUserFound: boolean;
-      sheetsUserFound: boolean;
+      centralUserFound: boolean;
       userStatus: string;
       userRole: string;
     };
@@ -338,10 +337,10 @@ export const UserManagementView: React.FC = () => {
               onClick={handleSyncAll}
               disabled={isSyncing}
               className="px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold rounded-xl transition inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 border border-slate-200 dark:border-slate-700"
-              title="Push and synchronize all staff members into the Google Sheet Users tab"
+              title="Synchronize staff profiles to the central database"
             >
               <RotateCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-blue-600 dark:text-blue-400' : 'text-slate-500'}`} />
-              <span>{isSyncing ? 'Syncing...' : 'Sync with Google Sheets'}</span>
+              <span>{isSyncing ? 'Syncing...' : 'Sync Central Database'}</span>
             </button>
           )}
 
@@ -1303,7 +1302,7 @@ export const UserManagementView: React.FC = () => {
             {diagLoading ? (
               <div className="py-8 flex flex-col items-center justify-center gap-3 text-slate-500">
                 <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-                <p className="text-xs font-medium">Verifying authorization and Google Sheets status...</p>
+                <p className="text-xs font-medium">Verifying central database authorization...</p>
               </div>
             ) : diagResult ? (
               <div className="space-y-4 text-xs">
@@ -1344,10 +1343,10 @@ export const UserManagementView: React.FC = () => {
                       <span className="font-semibold text-slate-900 dark:text-white">{diagResult.details.userRole}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-600 dark:text-slate-300">Google Sheets Sync:</span>
-                      <span className={`font-semibold flex items-center gap-1 ${diagResult.details.sheetsUserFound ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500'}`}>
-                        {diagResult.details.sheetsUserFound ? <Check className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
-                        {diagResult.details.sheetsUserFound ? 'Synced in Google Sheet' : (isLiveBackend ? 'Pending Sheet Sync' : 'Backend Not Connected')}
+                      <span className="text-slate-600 dark:text-slate-300">Central Database Profile:</span>
+                      <span className={`font-semibold flex items-center gap-1 ${diagResult.details.centralUserFound ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500'}`}>
+                        {diagResult.details.centralUserFound ? <Check className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+                        {diagResult.details.centralUserFound ? 'Found in Supabase' : (isLiveBackend ? 'Profile Missing' : 'Backend Not Connected')}
                       </span>
                     </div>
                   </div>
@@ -1361,7 +1360,7 @@ export const UserManagementView: React.FC = () => {
 
           </ModalBody>
           <ModalFooter className="flex items-center justify-between">
-            {isLiveBackend && diagResult && !diagResult.details?.sheetsUserFound && (
+            {isLiveBackend && diagResult && !diagResult.details?.centralUserFound && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -1371,7 +1370,7 @@ export const UserManagementView: React.FC = () => {
                   className="px-3 py-2 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 text-blue-700 dark:text-blue-300 text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
-                  <span>Sync to Sheet Now</span>
+                  <span>Sync to Central Database</span>
                 </button>
               )}
               <div className="ml-auto">

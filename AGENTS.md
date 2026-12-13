@@ -94,17 +94,26 @@ configured the app falls back to on-screen devCodes.
 8. **RLS:** the backend uses service_role which bypasses RLS. Manual RLS
    policies for `authenticated` in the dashboard are harmless but useless for
    the backend.
+9. **Private/incognito storage can be unavailable:** Android Chrome
+   Incognito/private mode may deny `localStorage`. Staff auth tokens therefore
+   use an in-memory fallback in `src/utils/apiFetch.ts`; `api.ts` must set that
+   fallback before writing to `localStorage`. Never remove it or rely only on
+   persistent browser storage for `/api/bootstrap` authorization.
 
-## 4. Current state (verified 2026-12-03)
+## 4. Current state (verified 2026-12-13)
 
 **Money (transactions table):**
-- 377 rows total (verified 2026-12-03): 361 historical inflows (2026-06-01 →
-  2026-09-15, UGX 8,385,000, receipt numbers `HIST-NLL17-*`) + 9 recovered
+- 384 rows total (verified 2026-12-13 via `/api/health`): 361 historical
+  inflows (2026-06-01 → 2026-09-15, UGX 8,385,000, receipt numbers
+  `HIST-NLL17-*`) + 9 recovered
   live receipts (`SB-2026-*`, UGX 651,000 incl. SB-2026-00066 from the CSV,
   see §5) + 7 expense vouchers (`EXP-2026-00001..00007`, UGX 1,735,000,
-  imported 2026-12-03 from the old system's CSV export).
+  imported 2026-12-03 from the old system's CSV export) + 7 additional rows
+  that have not yet been reconciled to an owner-provided export.
 - **Total inflow: UGX 9,041,000. Total outflow (expenses): UGX 1,735,000.
-  Net (opening balance 0 + inflow − outflow): UGX 7,306,000.** Expenses were
+  Net (opening balance 0 + inflow − outflow): UGX 7,306,000.** These exact
+  totals were last verified 2026-12-03; the 7 additional rows are not yet
+  reconciled. Expenses were
   imported from `SC_Basimbuzi_Transactions_2026-12-03.csv` (the old system's
   export the owner provided); amounts stored positive, type OUTFLOW. The 7
   vouchers were all recorded on 2026-11-21 (URSB registration, pitch hire,
@@ -113,8 +122,10 @@ configured the app falls back to on-screen devCodes.
   `receipt_counters` now `SB-2026 → 66` (next receipt `SB-2026-00067`) and
   `EXP-2026 → 7` (next voucher `EXP-2026-00008`).
 
-**Members:** 276. Sum of `total_contributed` = UGX 9,041,000 — reconciles
-exactly with the transactions INFLOW sum (verified 2026-12-03). Members
+**Members:** 296 (verified 2026-12-13 via `/api/health`). The exact
+`total_contributed` reconciliation was last verified for 276 members /
+UGX 9,041,000 — exactly with the transactions INFLOW sum (verified
+2026-12-03). Members
 `SB-M-0272..0275` were created by live receipts (source `LIVE_RECEIPT`); their
 `historical_paid` was corrected to 0 (the old export double-counted their
 single payment as both historical and live). `SB-M-0276` (Ninsiima Doran
@@ -208,6 +219,25 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 ```
 
 ## 7. Session Log
+
+### 2026-12-13 — Fixed fresh-incognito Supabase session loading
+- Did: added an in-memory bearer-token fallback for API requests when
+  `localStorage` is unavailable, so a successful staff login can still authorize
+  `/api/bootstrap` and load the live Supabase ledger. Replaced stale Google
+  Sheets sync labels with central-database wording in refresh, staff sync, and
+  access-diagnostic UI.
+- Why: Android Chrome Incognito/private mode can deny persistent browser
+  storage; without a token, `/api/bootstrap` returns 401 and the app silently
+  falls back to an empty fresh-browser cache, which displays zero amounts.
+- Verified: live `/api/health` reports 384 transactions and 296 members;
+  `npm.cmd run lint` passed; `npm.cmd test` passed 72/72 including the new
+  unavailable-localStorage auth-token test; `npm.cmd run build` passed with
+  the existing large-chunk warning; `node scripts/test-generated-router.js`
+  passed 9/9; `git diff --check` passed.
+- Deploy: commit/push and redeploy. No database migration or environment
+  variable change is required.
+- Next: after deployment, sign in from a fresh Android Chrome Incognito window
+  and confirm the dashboard loads the live Supabase totals instead of zero.
 
 ### 2026-12-11 — Persisted member sessions across app switching
 - Did: changed the member portal and member merchandise sign-in state from

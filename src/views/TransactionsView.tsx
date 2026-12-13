@@ -380,7 +380,7 @@ export const TransactionsView: React.FC = () => {
             onClick={() => refetch(true)}
             disabled={isLoading}
             className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5 cursor-pointer"
-            title="Refresh payment records from Google Sheets"
+            title="Refresh payment records from the central database"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-blue-600' : ''}`} />
             <span>{isLoading ? 'Syncing...' : 'Refresh'}</span>

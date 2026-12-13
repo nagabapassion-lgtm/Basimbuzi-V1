@@ -23,7 +23,7 @@ import {
   PRE_CSV_COVERED_RECEIPT_SET,
   resolveCanonicalMemberNameKey
 } from '../utils/ledgerReconciliation';
-import { safeFetchJson, safeFetchMutation } from '../utils/apiFetch';
+import { safeFetchJson, safeFetchMutation, setAuthTokenForRequests } from '../utils/apiFetch';
 
 const STORAGE_KEYS = {
   LOCAL_TXS: 'sc_basimbuzi_txs_v2',
@@ -147,6 +147,7 @@ class ApiClient {
   }
 
   public setStoredAuthToken(token: string): void {
+    setAuthTokenForRequests(token);
     try {
       if (token) {
         localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
@@ -1600,7 +1601,7 @@ class ApiClient {
 
     if (!matched) {
       try {
-        const res = await fetch('/api/users').then(r => r.json()).catch(() => null);
+        const res = await safeFetchJson<any>('/api/users');
         if (res?.success && Array.isArray(res.data)) {
           const found = res.data.find((u: any) => (u.email || '').trim().toLowerCase() === cleanEmail);
           if (found) {
@@ -1628,7 +1629,12 @@ class ApiClient {
             return {
               authorized: true,
               message: `Verified via the central database: "${authRes.user.name}" is ACTIVE with role ${authRes.user.role}.`,
-              details: authRes.user
+              details: {
+                localUserFound: true,
+                centralUserFound: true,
+                userStatus: authRes.user.status,
+                userRole: authRes.user.role
+              }
             };
           }
         } catch (e: any) {
@@ -1652,7 +1658,12 @@ class ApiClient {
     return {
       authorized: true,
       message: `Staff member "${matched.name}" is ACTIVE as ${matched.role}. Backend: ${liveStr}.`,
-      details: matched
+      details: {
+        localUserFound: true,
+        centralUserFound: true,
+        userStatus: matched.status,
+        userRole: matched.role
+      }
     };
   }
 

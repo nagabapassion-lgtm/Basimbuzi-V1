@@ -493,7 +493,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const refreshData = useCallback(async () => {
     if (currentUser) {
       await loadDataForUser(currentUser, false);
-      addToast('Synced latest records from Google Sheets', 'success');
+      addToast('Synced latest records from the central database', 'success');
     }
   }, [currentUser, loadDataForUser, addToast]);
 
@@ -550,7 +550,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         // Ignore
       }
 
-      // Silent background validation against Google Sheets
+      // Silent background validation against the central database
       if (savedEmail) {
         try {
           setIsSyncing(true);

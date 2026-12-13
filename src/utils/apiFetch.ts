@@ -8,7 +8,16 @@
 
 export const AUTH_TOKEN_STORAGE_KEY = 'sc_basimbuzi_auth_token_v2';
 
+let inMemoryAuthToken: string | null = null;
+
+export const setAuthTokenForRequests = (token: string): void => {
+  inMemoryAuthToken = token.trim();
+};
+
 const readAuthToken = (): string => {
+  if (inMemoryAuthToken !== null) {
+    return inMemoryAuthToken;
+  }
   try {
     return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || '';
   } catch {
