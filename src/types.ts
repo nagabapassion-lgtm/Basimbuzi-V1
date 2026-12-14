@@ -290,6 +290,12 @@ export interface ClubNewsPost {
   summary: string;
   content: string;
   coverImage: string;
+  /**
+   * Optional extra article photos (slots 2 and 3). Together with coverImage
+   * the article can hold up to 3 photos, shown in the SAME slot as a
+   * 3-second auto-advance slideshow on the article page.
+   */
+  extraImages?: string[];
   author: string;
   publishedAt: string;
   featured?: boolean;

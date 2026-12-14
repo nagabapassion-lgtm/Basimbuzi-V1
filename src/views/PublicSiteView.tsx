@@ -10,6 +10,13 @@ import {
 import { ClubNewsPost, NewsCategory, PublicSiteContent } from '../types';
 import { selectHomeFixture } from '../utils/fixtureSelection';
 import { openWhatsAppChat } from '../utils/whatsappReceipt';
+import {
+  copyArticleImageToClipboard,
+  fetchImageAsPngBlob,
+  shareArticleWithTopImage,
+  toAbsoluteMediaUrl
+} from '../utils/shareImage';
+import { ArticleSlideshow } from '../components/ArticleSlideshow';
 import { FixturesPage } from './public/FixturesPage';
 import { MerchandisePage } from './public/MerchandisePage';
 import { MemberPortalPage } from './public/MemberPortalPage';
@@ -108,6 +115,7 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
   });
   const [route, setRoute] = useState<PublicPageRoute>(() => getPublicRouteFromPath());
   const [copiedArticleId, setCopiedArticleId] = useState<string | null>(null);
+  const [articleShareNote, setArticleShareNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -225,25 +233,77 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
     navigateToPublicPath(`/news/${encodeURIComponent(article.id)}`);
   };
 
+  const showArticleShareNote = (note: string) => {
+    setArticleShareNote(note);
+    setTimeout(() => setArticleShareNote(current => (current === note ? null : current)), 4000);
+  };
+
   const handleCopyArticle = async (article: ClubNewsPost) => {
     const articleUrl =
       typeof window !== 'undefined'
         ? `${window.location.origin}/news/${encodeURIComponent(article.id)}`
         : '';
     const text = `${article.title}\n\n${article.summary}${articleUrl ? `\n\nRead full story: ${articleUrl}` : ''}\n— ${orgProfile.organizationName}`;
+    // Best-effort: put the top photo AND the text on the clipboard together,
+    // so the pasted story carries the image. Falls back to text only.
+    let imageCopied = false;
     try {
-      await navigator.clipboard.writeText(text);
-      setCopiedArticleId(article.id);
-      setTimeout(() => setCopiedArticleId(null), 2000);
-    } catch {}
+      if (typeof ClipboardItem === 'function' && article.coverImage) {
+        const absolute = toAbsoluteMediaUrl(resolveClubImageUrl(article.coverImage, 'preset:matchday'));
+        const pngBlob = await fetchImageAsPngBlob(absolute);
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/plain': new Blob([text], { type: 'text/plain' }),
+            'image/png': pngBlob
+          })
+        ]);
+        imageCopied = true;
+      }
+    } catch {
+      imageCopied = false;
+    }
+    if (!imageCopied) {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {}
+      imageCopied = await copyArticleImageToClipboard(article.coverImage);
+    }
+    setCopiedArticleId(article.id);
+    showArticleShareNote(
+      imageCopied
+        ? 'Link, summary and the top photo were copied — paste into any chat.'
+        : 'Link and summary copied.'
+    );
+    setTimeout(() => setCopiedArticleId(null), 2000);
   };
 
-  const handleShareArticleWhatsApp = (article: ClubNewsPost) => {
+  const handleShareArticleWhatsApp = async (article: ClubNewsPost) => {
     const articleUrl =
       typeof window !== 'undefined'
         ? `${window.location.origin}/news/${encodeURIComponent(article.id)}`
         : '';
     const msg = `*${article.title}*\n_${article.category} · ${formatReadableDate(article.publishedAt)} · By ${article.author}_\n\n${article.summary}${articleUrl ? `\n\nRead full story: ${articleUrl}` : ''}`;
+    const topImage = resolveClubImageUrl(article.coverImage, 'preset:matchday');
+
+    // The share must carry the article's top image: attach it via the native
+    // share sheet (mobile) or copy it for pasting (desktop) before opening.
+    try {
+      const outcome = await shareArticleWithTopImage(topImage, {
+        title: `${article.title} — ${orgProfile.organizationName || 'SC Basimbuzi'}`,
+        text: msg,
+        url: articleUrl || undefined
+      });
+      if (outcome === 'shared') {
+        showArticleShareNote('Shared with the article photo attached.');
+        return;
+      }
+      if (outcome === 'cancelled') {
+        return;
+      }
+      if (outcome === 'copied') {
+        showArticleShareNote('Top photo copied — paste it into the WhatsApp chat.');
+      }
+    } catch {}
     openWhatsAppChat('', msg);
   };
 
@@ -498,14 +558,16 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
                   </p>
                 </header>
 
-                <div className="aspect-[16/9] w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-200 dark:bg-slate-800">
-                  <img
-                    src={resolveClubImageUrl(activeArticle.coverImage, 'preset:matchday')}
-                    alt={activeArticle.title}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
+                {(() => {
+                  const articleImages = [
+                    activeArticle.coverImage,
+                    ...(Array.isArray(activeArticle.extraImages) ? activeArticle.extraImages : [])
+                  ]
+                    .filter(Boolean)
+                    .map(raw => resolveClubImageUrl(raw, 'preset:matchday'))
+                    .filter((url, position, all) => all.indexOf(url) === position);
+                  return <ArticleSlideshow images={articleImages} alt={activeArticle.title} />;
+                })()}
 
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-10 space-y-6">
                   <div className="text-base sm:text-[17px] text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-line max-w-3xl">
@@ -540,6 +602,12 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
                       Browse All News
                     </button>
                   </div>
+
+                  {articleShareNote && (
+                    <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 rounded-lg px-3 py-2">
+                      {articleShareNote}
+                    </p>
+                  )}
                 </div>
 
                 {publishedNews.filter(n => n.id !== activeArticle.id).length > 0 && (

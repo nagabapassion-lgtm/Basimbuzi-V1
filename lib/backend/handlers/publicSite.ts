@@ -132,7 +132,8 @@ const normalizeSiteShape = (parsed: any) => ({
   merch: Array.isArray(parsed?.merch) ? parsed.merch : DEFAULT_PUBLIC_SITE.merch
 });
 
-const loadSiteContent = async (): Promise<any> => {
+// Exported for the local/dev news share-card injection in server.ts.
+export const loadSiteContent = async (): Promise<any> => {
   const { data } = await getDb().from('site_content').select('content').eq('id', 1).maybeSingle();
   if (data?.content && typeof data.content === 'object') {
     return normalizeSiteShape(data.content);
@@ -195,6 +196,16 @@ export const savePublicSite = async (ctx: HandlerCtx): Promise<HandlerResult> =>
     const allowedCategories = new Set(['Match Report', 'Club Notice', 'Community', 'Academy', 'Transfer']);
     const allowedFixtureStatus = new Set(['UPCOMING', 'COMPLETED', 'POSTPONED']);
 
+    // Article photos: coverImage is slot 1 (top image); extraImages holds at
+    // most 2 optional slots so an article never carries more than 3 photos.
+    const sanitizeExtraImages = (raw: any): string[] => {
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .map((img: any) => sanitizeMediaUrl(img, ''))
+        .filter((img: string) => Boolean(img))
+        .slice(0, 2);
+    };
+
     const sanitizedNews = Array.isArray(incoming.news)
       ? incoming.news.slice(0, 60).map((item: any, idx: number) => ({
           id: String(item?.id || `news-${Date.now()}-${idx}`).slice(0, 64),
@@ -203,6 +214,7 @@ export const savePublicSite = async (ctx: HandlerCtx): Promise<HandlerResult> =>
           summary: String(item?.summary || '').trim().slice(0, 400),
           content: String(item?.content || '').trim().slice(0, 8000),
           coverImage: sanitizeMediaUrl(item?.coverImage, 'preset:matchday'),
+          extraImages: sanitizeExtraImages(item?.extraImages),
           author: String(item?.author || operator.name).trim().slice(0, 80),
           publishedAt: String(item?.publishedAt || new Date().toISOString().slice(0, 10)).slice(0, 20),
           featured: Boolean(item?.featured),

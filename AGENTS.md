@@ -227,6 +227,50 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-14 — Article photo slideshows (max 3) + shares carry the top image
+- Did: news articles now hold up to THREE photos in the same slot.
+  (1) Data: `ClubNewsPost.extraImages` (optional, max 2 entries) added in
+  `src/types.ts`; `savePublicSite` sanitizer in
+  `lib/backend/handlers/publicSite.ts` sanitizes them via `sanitizeMediaUrl`
+  and caps at 2 (cover = slot 1, total ≤ 3). No DB migration — `site_content`
+  is a JSON blob. (2) CMS: `WebsiteCmsView.tsx` "Photos (up to 3)" editor
+  (cover keeps preset select + upload; slots 2-3 add upload/URL/remove),
+  photo-count badge on news cards, "Add Photo N of 3" button capped at 3.
+  (3) Article page: new `src/components/ArticleSlideshow.tsx` — same
+  aspect-[16/9] slot, auto-advances every 3 s, pauses on hover/focus and for
+  `prefers-reduced-motion`, prev/next arrows + dots + "1 / 3" counter; single
+  photo renders exactly like before. News list/"More from" cards keep using
+  the cover (top) image. (4) Sharing carries the TOP image:
+  `src/utils/shareImage.ts` + `PublicSiteView.tsx` — WhatsApp share attaches
+  the photo as a file via Web Share API level 2 (mobile) or copies it to the
+  clipboard as PNG for pasting (desktop), falling back to text-only;
+  "Copy Story Link" now copies text + image together when the browser allows.
+  Link previews: new `lib/backend/newsShareCard.ts` (shared pure helpers) +
+  new `middleware.ts` (Vercel Edge Middleware, matcher `/news/:path*`) —
+  link-preview crawlers (WhatsApp etc.) get a per-article OG card whose
+  og:image is the article's top image; humans pass through to the SPA
+  unchanged. Preset/legacy images resolve to NEW stable static paths
+  `/presets/{hero,matchday,supporters,jersey}.webp` (files copied into
+  `public/presets/`); uploaded (Supabase) images pass through as-is.
+  `server.ts` serves the same card locally for crawler UAs. New test:
+  `scripts/test-news-share-card.ts` (22 checks).
+- Why: owner asked for up to 3 photos per article as a 3-second slideshow in
+  the same slot, and for every share of an article to carry its top image.
+- Verified: `npx tsc --noEmit` clean (pre-existing parked-file error only);
+  `npm run build` + `node scripts/test-generated-router.js` 9/9; share-card
+  unit tests 22/22; dev-server preview-check ready; browser-verified
+  slideshow (auto-advance 1→2→3, pause on hover, arrows/dots/counter), CMS
+  editor (3 slots, counter, cap, POST payload contains `extraImages`), share
+  button opens the correct wa.me message URL and copy button shows the note.
+  Local OG card falls back to SPA HTML when Supabase env vars are absent
+  (by design; production has them).
+- Deploy: zip handed to the human (GitHub Desktop → commit → push → Vercel
+  auto-deploy). After deploy, verify with
+  `curl -A "WhatsApp/2.23.24.14" https://www.scbasimbuzi.site/news/news-1`
+  — must return the og:image card, not the generic index.html.
+- Next: none open. (WhatsApp caches preview cards aggressively — after
+  changing an article's top photo, the card may take a while to refresh.)
+
 ### 2026-12-13 — Bootstrap N+1 timeout: every device fell back to saved offline data
 - Did: diagnosed why BOTH the owner's PC and phone showed the amber
   "central database cannot be reached" banner with the offline-data popup.

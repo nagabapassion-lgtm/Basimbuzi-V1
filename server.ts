@@ -84,6 +84,12 @@ import {
   updatePlayer
 } from './lib/backend/handlers/squad';
 import { execSummary } from './lib/backend/handlers/exec';
+import { loadSiteContent } from './lib/backend/handlers/publicSite';
+import {
+  buildNewsShareCardHtml,
+  extractNewsIdFromPath,
+  LINK_PREVIEW_BOT_REGEX
+} from './lib/backend/newsShareCard';
 import type { HandlerCtx, HandlerResult } from './lib/backend/types';
 import type { Handler } from './lib/backend/vercel';
 
@@ -305,6 +311,33 @@ export async function attachViteDevMiddleware(app: Express): Promise<void> {
         ));
 
     if (isHtmlRequest && !req.path.startsWith('/api') && !req.path.includes('.')) {
+      // Per-article share card: link-preview crawlers hitting /news/:id get
+      // an OG card carrying the article's TOP IMAGE (same behaviour as the
+      // Vercel Edge middleware in middleware.ts).
+      const newsId = extractNewsIdFromPath(req.path);
+      if (newsId && LINK_PREVIEW_BOT_REGEX.test(String(req.headers['user-agent'] || ''))) {
+        try {
+          const siteContent = await loadSiteContent();
+          const article = (siteContent.news || []).find(
+            (item: any) => String(item?.id) === newsId && item?.status === 'PUBLISHED'
+          );
+          if (article) {
+            const proto = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
+            const host = req.headers['x-forwarded-host'] || req.get('host') || 'www.scbasimbuzi.site';
+            const cardHtml = buildNewsShareCardHtml({
+              origin: `${proto}://${host}`,
+              article,
+              clubName: siteContent.organizationName,
+              logoUrl: siteContent.logoUrl
+            });
+            res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(cardHtml);
+            return;
+          }
+        } catch (e) {
+          console.warn('News share-card generation failed, falling back to SPA HTML:', e);
+        }
+      }
+
       try {
         const indexHtmlPath = path.join(process.cwd(), 'index.html');
         let html = fs.readFileSync(indexHtmlPath, 'utf-8');

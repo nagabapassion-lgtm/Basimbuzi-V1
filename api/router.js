@@ -3430,6 +3430,10 @@ var savePublicSite = async (ctx) => {
     }
     const allowedCategories = /* @__PURE__ */ new Set(["Match Report", "Club Notice", "Community", "Academy", "Transfer"]);
     const allowedFixtureStatus = /* @__PURE__ */ new Set(["UPCOMING", "COMPLETED", "POSTPONED"]);
+    const sanitizeExtraImages = (raw) => {
+      if (!Array.isArray(raw)) return [];
+      return raw.map((img) => sanitizeMediaUrl(img, "")).filter((img) => Boolean(img)).slice(0, 2);
+    };
     const sanitizedNews = Array.isArray(incoming.news) ? incoming.news.slice(0, 60).map((item, idx) => ({
       id: String(item?.id || `news-${Date.now()}-${idx}`).slice(0, 64),
       title: String(item?.title || "Club Update").trim().slice(0, 160),
@@ -3437,6 +3441,7 @@ var savePublicSite = async (ctx) => {
       summary: String(item?.summary || "").trim().slice(0, 400),
       content: String(item?.content || "").trim().slice(0, 8e3),
       coverImage: sanitizeMediaUrl(item?.coverImage, "preset:matchday"),
+      extraImages: sanitizeExtraImages(item?.extraImages),
       author: String(item?.author || operator.name).trim().slice(0, 80),
       publishedAt: String(item?.publishedAt || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)).slice(0, 20),
       featured: Boolean(item?.featured),
