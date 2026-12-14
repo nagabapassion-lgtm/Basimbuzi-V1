@@ -425,7 +425,7 @@ var init_auth = __esm({
       };
     };
     isOwner = (user) => user.role === "OWNER";
-    OTP_TTL_MS = 10 * 60 * 1e3;
+    OTP_TTL_MS = 24 * 60 * 60 * 1e3;
     OTP_MAX_ATTEMPTS = 5;
     OTP_RESEND_COOLDOWN_MS = 30 * 1e3;
     hashOtpCode = (email, code) => import_crypto.default.createHash("sha256").update(`${String(email).trim().toLowerCase()}:${String(code).trim()}:${secretKey()}`).digest("hex");
@@ -759,7 +759,7 @@ var sendOtpEmail = async (email, code, purpose) => {
     <td style="padding:24px 26px 26px;">
       <div style="font-size:18px; font-weight:bold; color:${NAVY_DEEP};">${heading}</div>
       <p style="font-size:13px; color:${INK}; line-height:1.7; margin:10px 0 18px;">
-        Use the 6-digit code below to sign in. It expires in 10 minutes and can be used once.
+        Use the 6-digit code below to sign in. It expires in 24 hours and can be used once.
       </p>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
         <td align="center" style="background-color:${CREAM}; border:1px dashed ${GOLD}; border-radius:12px; padding:20px 0 22px;">
@@ -779,7 +779,7 @@ var sendOtpEmail = async (email, code, purpose) => {
       "SC Basimbuzi \u2014 sign-in code",
       "",
       `Your 6-digit code is: ${code}`,
-      "It expires in 10 minutes and can be used once.",
+      "It expires in 24 hours and can be used once.",
       "Never share this code."
     ].join("\n"),
     tags: [isMember ? "member_otp" : "staff_otp"]
@@ -2292,7 +2292,8 @@ init_permissions();
 // lib/backend/invite-logic.ts
 var import_crypto3 = __toESM(require("crypto"));
 init_env();
-var INVITE_TTL_HOURS = 72;
+var SIGNUP_TTL_HOURS = 24;
+var INVITE_TTL_HOURS = SIGNUP_TTL_HOURS;
 var MIN_INVITE_PASSWORD_LENGTH = 8;
 var MAX_INVITE_PASSWORD_LENGTH = 100;
 var generateInviteToken = () => import_crypto3.default.randomBytes(32).toString("base64url");
@@ -4494,7 +4495,7 @@ var claimLink = async (ctx) => {
       return fail(404, { success: false, error: "Member not found." });
     }
     const rawToken = import_crypto6.default.randomBytes(16).toString("hex");
-    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1e3).toISOString();
+    const expiresAt = new Date(Date.now() + SIGNUP_TTL_HOURS * 60 * 60 * 1e3).toISOString();
     const { error: updErr } = await getDb().from("members").update({ claim_token: rawToken, claim_token_expires_at: expiresAt, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", memberId);
     if (updErr) throw new Error(updErr.message);
     return ok({

@@ -227,6 +227,23 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-14 c — OTP and signup links now remain valid for 24 hours
+- Did: changed OTP validity from 10 minutes to 24 hours; changed staff
+  password/setup links and member profile signup links from 72/48 hours to
+  24 hours. Updated the OTP email copy, password-link UI, staff invite UI,
+  backend contract, migration comments, and focused expiry tests.
+- Why: owner asked for a consistent 24-hour validity window for OTPs and
+  signup links.
+- Verified: `npm test` passed 82/82; `npm run build` passed and rebuilt
+  `api/router.js` + source map; generated-router smoke test passed 11/11;
+  `git diff --check` passed. `npm run lint` remains blocked by the pre-existing
+  parked `security-hardening.test.ts` import of the missing
+  `lib/backend/rate-limit` module.
+- Deploy: no database migration or environment-variable change is required;
+  rebuild and commit `api/router.js` before deploying.
+- Next: verify the deployed OTP email and both signup-link flows still expire
+  after 24 hours.
+
 ### 2026-12-14 b — FIX: middleware.ts broke every /news/:id page (500) + WhatsApp showed the link twice
 - Symptom: after deploying the article-photos zip, EVERY /news/:id page
   returned `500 MIDDLEWARE_INVOCATION_FAILED` (phone browser + WhatsApp

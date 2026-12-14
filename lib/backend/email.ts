@@ -429,7 +429,7 @@ export const sendOtpEmail = async (
     <td style="padding:24px 26px 26px;">
       <div style="font-size:18px; font-weight:bold; color:${NAVY_DEEP};">${heading}</div>
       <p style="font-size:13px; color:${INK}; line-height:1.7; margin:10px 0 18px;">
-        Use the 6-digit code below to sign in. It expires in 10 minutes and can be used once.
+        Use the 6-digit code below to sign in. It expires in 24 hours and can be used once.
       </p>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
         <td align="center" style="background-color:${CREAM}; border:1px dashed ${GOLD}; border-radius:12px; padding:20px 0 22px;">
@@ -449,7 +449,7 @@ export const sendOtpEmail = async (
       'SC Basimbuzi — sign-in code',
       '',
       `Your 6-digit code is: ${code}`,
-      'It expires in 10 minutes and can be used once.',
+      'It expires in 24 hours and can be used once.',
       'Never share this code.'
     ].join('\n'),
     tags: [isMember ? 'member_otp' : 'staff_otp']

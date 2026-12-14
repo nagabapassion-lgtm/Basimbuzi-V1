@@ -17,6 +17,7 @@ import {
   GUEST_MEMBER_ID,
   GUEST_MAX_OPEN_ORDERS_PER_CONTACT
 } from '../lib/backend/merch-logic';
+import { OTP_TTL_MS } from '../lib/backend/auth';
 
 describe('Security & Data Validation Tests', () => {
   test('escapeHtml prevents XSS and template injection', () => {
@@ -691,11 +692,18 @@ import {
   inviteLinkUrl,
   maskEmail,
   roleLabel,
+  SIGNUP_TTL_HOURS,
   INVITE_TTL_HOURS,
   MIN_INVITE_PASSWORD_LENGTH
 } from '../lib/backend/invite-logic';
 
 describe('Staff invite / self-set password tests', () => {
+  test('OTP and signup links remain valid for 24 hours', () => {
+    assert.strictEqual(OTP_TTL_MS, 24 * 60 * 60 * 1000);
+    assert.strictEqual(SIGNUP_TTL_HOURS, 24);
+    assert.strictEqual(INVITE_TTL_HOURS, 24);
+  });
+
   test('invite tokens are strong, URL-safe and hash deterministically', () => {
     const token = generateInviteToken();
     assert.strictEqual(typeof token, 'string');

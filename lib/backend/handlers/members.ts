@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { getDb } from '../db';
 import { requireStaff } from '../auth';
+import { SIGNUP_TTL_HOURS } from '../invite-logic';
 import {
   buildReconciliationSummary,
   computeMemberTotals,
@@ -925,7 +926,7 @@ export const claimLink = async (ctx: HandlerCtx): Promise<HandlerResult> => {
     }
 
     const rawToken = crypto.randomBytes(16).toString('hex'); // 32-hex chars
-    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+    const expiresAt = new Date(Date.now() + SIGNUP_TTL_HOURS * 60 * 60 * 1000).toISOString();
     const { error: updErr } = await getDb()
       .from('members')
       .update({ claim_token: rawToken, claim_token_expires_at: expiresAt, updated_at: new Date().toISOString() })

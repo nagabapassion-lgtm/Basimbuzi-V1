@@ -1228,7 +1228,7 @@ export const UserManagementView: React.FC = () => {
 
               {!inviteResult ? (
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Emails {inviteUser.email} a private, single-use link (valid 72 hours) to choose their own
+                  Emails {inviteUser.email} a private, single-use link (valid 24 hours) to choose their own
                   password. You never see the password. Sending a new link invalidates any previous one.
                 </p>
               ) : (

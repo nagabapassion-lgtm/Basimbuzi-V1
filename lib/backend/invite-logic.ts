@@ -12,8 +12,9 @@
 import crypto from 'crypto';
 import { env } from './env';
 
-/** How long a password link stays valid (resend is one click). */
-export const INVITE_TTL_HOURS = 72;
+/** How long signup/password links stay valid (resend is one click). */
+export const SIGNUP_TTL_HOURS = 24;
+export const INVITE_TTL_HOURS = SIGNUP_TTL_HOURS;
 
 export const MIN_INVITE_PASSWORD_LENGTH = 8;
 export const MAX_INVITE_PASSWORD_LENGTH = 100;

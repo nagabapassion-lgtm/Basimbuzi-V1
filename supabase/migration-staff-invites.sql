@@ -3,7 +3,7 @@
 --
 -- What this adds: ONE new table, `user_invites`, backing the "add staff
 -- without setting their password" flow. The owner adds a staff member by
--- name/email/role; the staff member gets a single-use, 72-hour link to
+-- name/email/role; the staff member gets a single-use, 24-hour link to
 -- /set-password and chooses their OWN password. Only the SHA-256 HASH of the
 -- link token is stored — never the token itself, never any password.
 --
@@ -17,7 +17,7 @@ create table if not exists public.user_invites (
   token_hash  text        not null,              -- sha256(token) — the raw token lives only in the email
   role        text        not null default '',   -- role at invite time (display only)
   invited_by  text        not null default '',   -- operator email who sent the link
-  expires_at  timestamptz not null,              -- 72h after creation
+  expires_at  timestamptz not null,              -- 24h after creation
   used_at     timestamptz,                       -- set when the password was saved (single use)
   created_at  timestamptz not null default now()
 );

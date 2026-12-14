@@ -169,7 +169,7 @@ export const SetPasswordPage: React.FC = () => {
               </button>
 
               <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center leading-relaxed">
-                Password links work once and expire after 72 hours. If yours has expired or was already used,
+                Password links work once and expire after 24 hours. If yours has expired or was already used,
                 ask the club to send a fresh one.
               </p>
             </form>
