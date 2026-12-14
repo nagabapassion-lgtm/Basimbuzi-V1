@@ -236,29 +236,37 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
   the CJS api/router.js — golden rule 1), and the middleware's relative
   import `./lib/backend/newsShareCard` was not bundled. ALSO reported: the
   WhatsApp share showed the article link TWICE (Web Share API received the
-  URL inside `text` AND in the `url` field).
+  URL inside `text` AND in the `url` field). THEN the first fix attempt
+  failed to DEPLOY: `vercel.json` schema error — `rewrites[1].has[0]` does
+  NOT accept a `regex` property.
 - Did: (1) DELETED `middleware.ts` — a root middleware.ts can never load on
   this CJS/Vite setup; do not re-add one. (2) Moved the per-article share
   card INTO the proven api/router.js path: new public handler
   `newsShareCardHandler` (in `lib/backend/handlers/publicSite.ts`, route
   `news-share-card/:id` registered in `lib/backend/router.ts`) + a
   conditional rewrite in `vercel.json`: `/news/:id` with a link-preview-bot
-  user-agent (`has` header regex, RE2 `(?i)`) and `missing` `?from=card`
-  rewrites to `/api/router?_route=news-share-card/:id`. Humans (and any
-  request carrying `?from=card`) fall through to the SPA catch-all, so the
-  card's meta-refresh redirect (`/news/:id?from=card`, updated in
-  `lib/backend/newsShareCard.ts`) can never loop. Unknown/draft article or
-  DB error → generic logo card (og:image = /logo.png), never a crash.
-  (3) `PublicSiteView.tsx` WhatsApp share: URL now lives in the Web Share
-  `url` field only; the wa.me fallback text still carries it once.
-- Verified: `npx tsx scripts/test-news-share-card.ts` 25/25 (new checks:
-  loop guard in refresh target, canonical og:url, generic logo card);
-  `npm run build` + `node scripts/test-generated-router.js` 11/11 (added
-  checks 10–11 for the new card route incl. graceful DB-failure fallback);
-  `npx tsc --noEmit` clean (pre-existing parked-file error only).
-- Deploy: NEW zip `basimbuzi-whatsapp-share-fix.zip` — extract, DELETE the
-  old `middleware.ts` from the repo folder if still present, commit, push.
-  After deploy verify:
+  user-agent (`has` header condition) and `missing` `?from=card` rewrites to
+  `/api/router?_route=news-share-card/:id`. SCHEMA GOTCHAS (validated against
+  the official https://openapi.vercel.sh/vercel.json draft-04 schema with
+  jsonschema): has/missing conditions take `type` + `key` + `value`, where a
+  STRING `value` is itself a RE2 regex (there is NO `regex` property); the
+  card's meta-refresh redirect is `/news/:id?from=card`, the `missing` guard
+  uses `^card$`, and the card now carries `<link rel="canonical">` so the
+  redirect path can never loop or double-index. Humans and any
+  `?from=card` request fall through to the SPA catch-all. Unknown/draft
+  article or DB error → generic logo card (og:image = /logo.png), never a
+  crash. (3) `PublicSiteView.tsx` WhatsApp share: URL now lives in the Web
+  Share `url` field only; the wa.me fallback text still carries it once.
+- Verified: `npx tsx scripts/test-news-share-card.ts` 26/26 (new checks:
+  loop guard in refresh target, canonical og:url, canonical link, generic
+  logo card); `npm run build` + `node scripts/test-generated-router.js`
+  11/11 (added checks 10–11 for the new card route incl. graceful
+  DB-failure fallback); `npx tsc --noEmit` clean (pre-existing parked-file
+  error only); `vercel.json` VALID against the official Vercel schema
+  (python jsonschema Draft4Validator — rerun after ANY vercel.json edit).
+- Deploy: NEW zip `basimbuzi-whatsapp-share-fix.zip` (rebuilt) — extract,
+  DELETE the old `middleware.ts` from the repo folder if still present,
+  commit, push. After deploy verify:
   `curl -A "WhatsApp/2.23.24.14" https://www.scbasimbuzi.site/news/news-1`
   → 200 text/html og:image card (NOT 500, NOT the SPA index.html); and the
   same URL in a normal browser → the SPA article page.

@@ -142,6 +142,7 @@ export const buildNewsShareCardHtml = ({ origin, article, clubName, logoUrl }: N
     <meta property="og:title" content="${title}" />
     <meta property="og:description" content="${description}" />
     <meta property="og:url" content="${articleUrl}" />
+    <link rel="canonical" href="${articleUrl}" />
     <meta property="og:image" content="${imageUrl}" />
     <meta property="og:image:secure_url" content="${imageUrl}" />
     <meta property="og:image:alt" content="${escapeHtml(article.title)}" />

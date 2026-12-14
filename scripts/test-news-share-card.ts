@@ -57,6 +57,7 @@ check('card title contains club', /content="First Team Opens With 3-1 Win — SC
 check('card og:type article', /property="og:type" content="article"/.test(html), true);
 check('card meta refresh target has loop guard', /http-equiv="refresh" content="0;url=\/news\/news-1\?from=card"/.test(html), true);
 check('card og:url stays canonical (no from param)', /property="og:url" content="https:\/\/www\.scbasimbuzi\.site\/news\/news-1"/.test(html), true);
+check('card canonical link matches og:url', /rel="canonical" href="https:\/\/www\.scbasimbuzi\.site\/news\/news-1"/.test(html), true);
 check('card does NOT leak extra image', !html.includes('club-2.jpg'), true);
 
 // 5. Extra images are never used for the share card (top image only)

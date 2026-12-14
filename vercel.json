@@ -12,11 +12,11 @@
         {
           "type": "header",
           "key": "user-agent",
-          "regex": "(?i).*(whatsapp|facebookexternalhit|facebot|telegrambot|twitterbot|slackbot|discordbot|linkedinbot|applebot|embedly|quora link preview|pinterest|vkshare).*"
+          "value": "(?i).*(whatsapp|facebookexternalhit|facebot|telegrambot|twitterbot|slackbot|discordbot|linkedinbot|applebot|embedly|quora link preview|pinterest|vkshare).*"
         }
       ],
       "missing": [
-        { "type": "query", "key": "from", "value": "card" }
+        { "type": "query", "key": "from", "value": "^card$" }
       ]
     },
     {
