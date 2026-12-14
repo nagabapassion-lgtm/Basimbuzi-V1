@@ -80,14 +80,14 @@ export const validateShirtName = (
   return { status: 'ok', value };
 };
 
-/** Shirt printing number: empty = none, else an integer 1-99. */
+/** Shirt printing number: empty = none, else an integer 15-99. */
 export const validateShirtNumber = (
   raw: unknown
 ): { status: 'ok'; value: number } | { status: 'error'; error: string } => {
   const text = String(raw ?? '').trim();
   if (!text) return { status: 'ok', value: 0 };
-  if (!/^\d{1,2}$/.test(text) || Number(text) < 1 || Number(text) > 99) {
-    return { status: 'error', error: 'Shirt number must be a whole number between 1 and 99.' };
+  if (!/^\d{1,2}$/.test(text) || Number(text) < 15 || Number(text) > 99) {
+    return { status: 'error', error: 'Shirt number must be a whole number between 15 and 99.' };
   }
   return { status: 'ok', value: Number(text) };
 };

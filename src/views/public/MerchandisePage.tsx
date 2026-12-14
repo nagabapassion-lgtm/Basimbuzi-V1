@@ -68,7 +68,7 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
   // Guest ordering: anyone can order without an account. The order reference
   // (MER-…) is shown on screen and every status update is EMAILED to the guest —
   // there is deliberately no public order search (privacy).
-  const [orderMode, setOrderMode] = useState<'guest' | 'member'>('guest');
+  const [orderMode, setOrderMode] = useState<'guest' | 'member'>('member');
   const [guestForm, setGuestForm] = useState({ guestName: '', guestEmail: '', guestPhone: '' });
 
   // Order form
@@ -122,7 +122,7 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
     setProofPreview('');
     setConsent(false);
     setGuestForm({ guestName: '', guestEmail: '', guestPhone: '' });
-    setOrderMode('guest');
+    setOrderMode('member');
     resetAuth();
   };
 
@@ -209,8 +209,8 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
         setOrderError('Enter the location where you will receive the kit (area / campus / town).');
         return;
       }
-      if (orderForm.shirtNumber && !/^\d{1,2}$/.test(orderForm.shirtNumber.trim())) {
-        setOrderError('Shirt number must be a whole number between 1 and 99 (or leave it blank).');
+      if (orderForm.shirtNumber && (!/^\d{1,2}$/.test(orderForm.shirtNumber.trim()) || Number(orderForm.shirtNumber) < 15)) {
+        setOrderError('Shirt number must be a whole number between 15 and 99 (or leave it blank).');
         return;
       }
       if (!consent) {
@@ -252,8 +252,8 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
       setOrderError('Enter the location where you will receive the kit (area / campus / town).');
       return;
     }
-    if (orderForm.shirtNumber && !/^\d{1,2}$/.test(orderForm.shirtNumber.trim())) {
-      setOrderError('Shirt number must be a whole number between 1 and 99 (or leave it blank).');
+    if (orderForm.shirtNumber && (!/^\d{1,2}$/.test(orderForm.shirtNumber.trim()) || Number(orderForm.shirtNumber) < 15)) {
+      setOrderError('Shirt number must be a whole number between 15 and 99 (or leave it blank).');
       return;
     }
     if (!consent) {
@@ -589,22 +589,22 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
               </div>
             ) : (
               <>
-                {/* WHO IS ORDERING — guest (default) or member sign-in */}
+                {/* WHO IS ORDERING — member sign-in (default) or guest */}
                 {!successOrder && (
                   <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => { setOrderMode('guest'); setOrderError(null); }}
-                      className={`py-2 rounded-lg transition-colors cursor-pointer ${orderMode === 'guest' ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
-                    >
-                      Order as guest
-                    </button>
                     <button
                       type="button"
                       onClick={() => { setOrderMode('member'); setOrderError(null); }}
                       className={`py-2 rounded-lg transition-colors cursor-pointer ${orderMode === 'member' ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
                     >
                       I&apos;m a member
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setOrderMode('guest'); setOrderError(null); }}
+                      className={`py-2 rounded-lg transition-colors cursor-pointer ${orderMode === 'guest' ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
+                    >
+                      Order as guest
                     </button>
                   </div>
                 )}
@@ -723,7 +723,7 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({
                       maxLength={2}
                       value={orderForm.shirtNumber}
                       onChange={e => setOrderForm({ ...orderForm, shirtNumber: e.target.value.replace(/\D/g, '') })}
-                      placeholder="1–99 (optional)"
+                      placeholder="15–99 (optional)"
                       className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
                     />
                   </div>

@@ -5427,8 +5427,8 @@ var validateShirtName = (raw) => {
 var validateShirtNumber = (raw) => {
   const text = String(raw ?? "").trim();
   if (!text) return { status: "ok", value: 0 };
-  if (!/^\d{1,2}$/.test(text) || Number(text) < 1 || Number(text) > 99) {
-    return { status: "error", error: "Shirt number must be a whole number between 1 and 99." };
+  if (!/^\d{1,2}$/.test(text) || Number(text) < 15 || Number(text) > 99) {
+    return { status: "error", error: "Shirt number must be a whole number between 15 and 99." };
   }
   return { status: "ok", value: Number(text) };
 };

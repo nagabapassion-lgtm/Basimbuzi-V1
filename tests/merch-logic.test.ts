@@ -64,9 +64,11 @@ describe('Merch order validation', () => {
     assert.equal(validateShirtName('Hack<script>').status, 'error');
   });
 
-  test('shirt number accepts 1-99 only', () => {
+  test('shirt number accepts 15-99 only', () => {
     assert.equal(validateShirtNumber('').status, 'ok');
-    assert.equal((validateShirtNumber('7') as any).value, 7);
+    assert.equal((validateShirtNumber('15') as any).value, 15);
+    assert.equal((validateShirtNumber('99') as any).value, 99);
+    assert.equal(validateShirtNumber('14').status, 'error');
     assert.equal(validateShirtNumber('0').status, 'error');
     assert.equal(validateShirtNumber('100').status, 'error');
     assert.equal(validateShirtNumber('abc').status, 'error');

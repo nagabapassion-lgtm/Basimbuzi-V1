@@ -227,6 +227,24 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-14 d — Merchandise ordering now opens on member sign-in and allows numbers 15–99
+- Did: changed the merchandise order modal to select the "I'm a member" tab
+  first and show it before the guest option; closing/reopening the modal
+  resets to the member tab. Updated frontend and backend shirt-number
+  validation to accept 15–99 only, while still allowing an empty optional
+  number. Updated the placeholder and focused merch validation test.
+- Why: owner asked for member ordering to be the primary option and for shirt
+  numbers to start at 15.
+- Verified: `npm test` passed 82/82; `npm run build` passed and rebuilt
+  `api/router.js` + source map; generated-router smoke test passed 11/11;
+  `git diff --check` passed. `npm run lint` remains blocked by the
+  pre-existing parked `security-hardening.test.ts` import of the missing
+  `lib/backend/rate-limit` module.
+- Deploy: no database migration or environment-variable change is required;
+  rebuild and commit `api/router.js` before deploying.
+- Next: verify the deployed merchandise modal opens on "I'm a member" and
+  rejects shirt numbers below 15.
+
 ### 2026-12-14 c — OTP and signup links now remain valid for 24 hours
 - Did: changed OTP validity from 10 minutes to 24 hours; changed staff
   password/setup links and member profile signup links from 72/48 hours to
