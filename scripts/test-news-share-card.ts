@@ -55,13 +55,18 @@ check('card twitter:image', /name="twitter:image" content="https:\/\/www\.scbasi
 check('card escapes html in summary', html.includes('A disciplined second-half display &lt;sealed&gt; the win.'), true);
 check('card title contains club', /content="First Team Opens With 3-1 Win — SC Basimbuzi"/.test(html), true);
 check('card og:type article', /property="og:type" content="article"/.test(html), true);
-check('card meta refresh target', /http-equiv="refresh" content="0;url=\/news\/news-1"/.test(html), true);
+check('card meta refresh target has loop guard', /http-equiv="refresh" content="0;url=\/news\/news-1\?from=card"/.test(html), true);
+check('card og:url stays canonical (no from param)', /property="og:url" content="https:\/\/www\.scbasimbuzi\.site\/news\/news-1"/.test(html), true);
 check('card does NOT leak extra image', !html.includes('club-2.jpg'), true);
 
 // 5. Extra images are never used for the share card (top image only)
 const uploadArticle = { ...article, coverImage: 'https://example.com/top-photo.webp' };
 const html2 = buildNewsShareCardHtml({ origin, article: uploadArticle });
 check('uploaded cover used as og:image', /property="og:image" content="https:\/\/example\.com\/top-photo\.webp"/.test(html2), true);
+
+// 6. Generic card (unknown article / DB failure) falls back to the club logo
+const html3 = buildNewsShareCardHtml({ origin, article: { id: 'news-unknown', title: 'Club News', category: 'Club News', summary: 'Read the latest stories from the club.', coverImage: '' } });
+check('generic card og:image is club logo', /property="og:image" content="https:\/\/www\.scbasimbuzi\.site\/logo\.png"/.test(html3), true);
 
 console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

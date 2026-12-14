@@ -227,6 +227,42 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-14 b — FIX: middleware.ts broke every /news/:id page (500) + WhatsApp showed the link twice
+- Symptom: after deploying the article-photos zip, EVERY /news/:id page
+  returned `500 MIDDLEWARE_INVOCATION_FAILED` (phone browser + WhatsApp
+  crawler). Vercel logs: `Failed to load the ES module /var/task/middleware.js`
+  — Vercel compiled `middleware.ts` to an ES module but this project is
+  CommonJS (no `"type": "module"` in package.json, and setting it would break
+  the CJS api/router.js — golden rule 1), and the middleware's relative
+  import `./lib/backend/newsShareCard` was not bundled. ALSO reported: the
+  WhatsApp share showed the article link TWICE (Web Share API received the
+  URL inside `text` AND in the `url` field).
+- Did: (1) DELETED `middleware.ts` — a root middleware.ts can never load on
+  this CJS/Vite setup; do not re-add one. (2) Moved the per-article share
+  card INTO the proven api/router.js path: new public handler
+  `newsShareCardHandler` (in `lib/backend/handlers/publicSite.ts`, route
+  `news-share-card/:id` registered in `lib/backend/router.ts`) + a
+  conditional rewrite in `vercel.json`: `/news/:id` with a link-preview-bot
+  user-agent (`has` header regex, RE2 `(?i)`) and `missing` `?from=card`
+  rewrites to `/api/router?_route=news-share-card/:id`. Humans (and any
+  request carrying `?from=card`) fall through to the SPA catch-all, so the
+  card's meta-refresh redirect (`/news/:id?from=card`, updated in
+  `lib/backend/newsShareCard.ts`) can never loop. Unknown/draft article or
+  DB error → generic logo card (og:image = /logo.png), never a crash.
+  (3) `PublicSiteView.tsx` WhatsApp share: URL now lives in the Web Share
+  `url` field only; the wa.me fallback text still carries it once.
+- Verified: `npx tsx scripts/test-news-share-card.ts` 25/25 (new checks:
+  loop guard in refresh target, canonical og:url, generic logo card);
+  `npm run build` + `node scripts/test-generated-router.js` 11/11 (added
+  checks 10–11 for the new card route incl. graceful DB-failure fallback);
+  `npx tsc --noEmit` clean (pre-existing parked-file error only).
+- Deploy: NEW zip `basimbuzi-whatsapp-share-fix.zip` — extract, DELETE the
+  old `middleware.ts` from the repo folder if still present, commit, push.
+  After deploy verify:
+  `curl -A "WhatsApp/2.23.24.14" https://www.scbasimbuzi.site/news/news-1`
+  → 200 text/html og:image card (NOT 500, NOT the SPA index.html); and the
+  same URL in a normal browser → the SPA article page.
+
 ### 2026-12-14 — Article photo slideshows (max 3) + shares carry the top image
 - Did: news articles now hold up to THREE photos in the same slot.
   (1) Data: `ClubNewsPost.extraImages` (optional, max 2 entries) added in

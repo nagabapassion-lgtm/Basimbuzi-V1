@@ -5,7 +5,7 @@ import { deleteUser, listUsers, patchUserStatus, sendUserInvite, setUserPassword
 import { createTransaction, deleteTransaction, historicalTransactions, resendReceipt } from './handlers/transactions';
 import { addAudit, bootstrap, exportLedgerCsv, health, listAudit } from './handlers/misc';
 import { getSettingsHandler, saveSettingsHandler } from './handlers/settings';
-import { getPublicSite, listInquiries, savePublicSite, submitInquiry, updateInquiryStatus, uploadImage } from './handlers/publicSite';
+import { getPublicSite, listInquiries, newsShareCardHandler, savePublicSite, submitInquiry, updateInquiryStatus, uploadImage } from './handlers/publicSite';
 import { claimLink, importCsv, listMembers, mergeMembers, reconcileLedger, reviewSubmission, upsertMember } from './handlers/members';
 import { meClaimLookup, meClaimSubmit, mePayments, meSendCode, meUpdateProfile, meVerifyCode, meVerifyReceipt } from './handlers/me';
 import { fail } from './types';
@@ -121,6 +121,9 @@ const routes: RouteDef[] = [
   { segments: ['public-site', 'upload-image'], handle: uploadImage },
   { segments: ['public-inquiries'], handle: async ctx => (ctx.method === 'POST' ? submitInquiry(ctx) : listInquiries(ctx)) },
   { segments: ['public-inquiries', ':id'], handle: updateInquiryStatus },
+  // Link-preview cards for /news/:id (served via a vercel.json rewrite for
+  // crawler user-agents; see the rewrite's comment for the full story).
+  { segments: ['news-share-card', ':id'], handle: newsShareCardHandler },
 
   // --- member portal --------------------------------------------------------
   { segments: ['me', 'payments'], handle: mePayments },

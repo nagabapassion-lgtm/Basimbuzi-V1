@@ -3264,6 +3264,91 @@ var saveSettingsHandler = async (ctx) => {
 // lib/backend/handlers/publicSite.ts
 init_db();
 init_auth();
+
+// lib/backend/newsShareCard.ts
+var PRESET_SHARE_PATHS = {
+  "preset:hero": "/presets/hero.webp",
+  "preset:matchday": "/presets/matchday.webp",
+  "preset:supporters": "/presets/supporters.webp",
+  "preset:jersey": "/presets/jersey.webp"
+};
+var LEGACY_ASSET_SHARE_PATHS = [
+  { match: "hero_club_pitch", path: "/presets/hero.webp" },
+  { match: "news_matchday_action", path: "/presets/matchday.webp" },
+  { match: "news_community_supporters", path: "/presets/supporters.webp" },
+  { match: "merch_home_jersey", path: "/presets/jersey.webp" }
+];
+var resolveShareImageUrl = (origin, raw) => {
+  const cleanOrigin = (origin || "").replace(/\/+$/, "");
+  const val = String(raw || "").trim();
+  const logo = `${cleanOrigin}/logo.png`;
+  if (!val) return logo;
+  if (PRESET_SHARE_PATHS[val]) return `${cleanOrigin}${PRESET_SHARE_PATHS[val]}`;
+  if (/^https?:\/\//i.test(val)) return val;
+  if (val.startsWith("/src/assets/images/")) {
+    for (const entry of LEGACY_ASSET_SHARE_PATHS) {
+      if (val.includes(entry.match)) return `${cleanOrigin}${entry.path}`;
+    }
+  }
+  if (val.startsWith("/") && !val.startsWith("//")) {
+    if (/\.(png|jpe?g|webp|gif)$/i.test(val)) return `${cleanOrigin}${val}`;
+    return logo;
+  }
+  return logo;
+};
+var escapeHtml = (text) => String(text || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+var buildNewsShareCardHtml = ({ origin, article, clubName, logoUrl }) => {
+  const cleanOrigin = (origin || "").replace(/\/+$/, "");
+  const club = escapeHtml(clubName || "SC Basimbuzi");
+  const title = escapeHtml(`${article.title} \u2014 ${club}`);
+  const description = escapeHtml(
+    `${article.summary || article.title}${article.author ? ` \xB7 By ${article.author}` : ""}`.slice(0, 300)
+  );
+  const imageUrl = resolveShareImageUrl(cleanOrigin, article.coverImage);
+  const articleUrl = `${cleanOrigin}/news/${encodeURIComponent(article.id)}`;
+  const logo = resolveShareImageUrl(cleanOrigin, logoUrl);
+  const target = `/news/${encodeURIComponent(article.id)}?from=card`;
+  const category = escapeHtml(article.category || "Club News");
+  const author = escapeHtml(article.author || club);
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${title}</title>
+    <meta name="description" content="${description}" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="${club}" />
+    <meta property="og:title" content="${title}" />
+    <meta property="og:description" content="${description}" />
+    <meta property="og:url" content="${articleUrl}" />
+    <meta property="og:image" content="${imageUrl}" />
+    <meta property="og:image:secure_url" content="${imageUrl}" />
+    <meta property="og:image:alt" content="${escapeHtml(article.title)}" />
+    <meta property="article:section" content="${category}" />
+    <meta property="article:author" content="${author}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${title}" />
+    <meta name="twitter:description" content="${description}" />
+    <meta name="twitter:image" content="${imageUrl}" />
+    <meta name="twitter:image:src" content="${imageUrl}" />
+    <link rel="image_src" href="${imageUrl}" />
+    <meta name="thumbnail" content="${imageUrl}" />
+    <meta http-equiv="refresh" content="0;url=${target}" />
+  </head>
+  <body>
+    <p><a href="${target}">${escapeHtml(article.title)}</a></p>
+    <p>${description}</p>
+    <p><img src="${imageUrl}" alt="${escapeHtml(article.title)}" /></p>
+    <noscript><p>Opening ${escapeHtml(article.title)}\u2026</p></noscript>
+    <script>window.location.replace(${JSON.stringify(target)});</script>
+    <!-- fallback logo: ${logo} -->
+  </body>
+</html>`;
+};
+
+// lib/backend/handlers/publicSite.ts
+init_env();
 var DEFAULT_PUBLIC_SITE = {
   heroHeadline: "Pride of the Community. Built on Unity and Football.",
   heroSubheadline: "Follow SC Basimbuzi matchday updates, club announcements, youth academy milestones, and official supporter membership across the season.",
@@ -3624,6 +3709,50 @@ var updateInquiryStatus = async (ctx) => {
     return ok({ success: true, data: mapInquiryRow(data) });
   } catch (err) {
     return errorResult(err);
+  }
+};
+var CARD_HEADERS = {
+  "Content-Type": "text/html; charset=utf-8",
+  // Short edge cache: WhatsApp hits the link repeatedly during sharing.
+  "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600"
+};
+var GENERIC_CARD_ARTICLE = {
+  id: "",
+  title: "Club News",
+  category: "Club News",
+  summary: "Read the latest stories from the club.",
+  coverImage: ""
+};
+var newsShareCardHandler = async (ctx) => {
+  const articleId = getParam(ctx, "id").trim();
+  if (!articleId) return fail(404, { success: false, error: "Article id is required" });
+  try {
+    const [content, organization] = await Promise.all([loadSiteContent(), getPublicOrgProfile()]);
+    const article = (content.news || []).find(
+      (item) => String(item?.id) === articleId && item?.status === "PUBLISHED"
+    );
+    const cardArticle = article ? {
+      id: String(article.id),
+      title: String(article.title || "Club News"),
+      category: String(article.category || ""),
+      summary: String(article.summary || ""),
+      coverImage: String(article.coverImage || ""),
+      author: article.author ? String(article.author) : void 0
+    } : { ...GENERIC_CARD_ARTICLE, id: articleId };
+    const html = buildNewsShareCardHtml({
+      origin: env.PUBLIC_SITE_URL,
+      article: cardArticle,
+      clubName: organization.organizationName,
+      logoUrl: organization.logoUrl
+    });
+    return ok(html, CARD_HEADERS);
+  } catch {
+    const html = buildNewsShareCardHtml({
+      origin: env.PUBLIC_SITE_URL,
+      article: { ...GENERIC_CARD_ARTICLE, id: articleId },
+      clubName: "SC Basimbuzi"
+    });
+    return ok(html, CARD_HEADERS);
   }
 };
 
@@ -7155,6 +7284,9 @@ var routes = [
   { segments: ["public-site", "upload-image"], handle: uploadImage },
   { segments: ["public-inquiries"], handle: async (ctx) => ctx.method === "POST" ? submitInquiry(ctx) : listInquiries(ctx) },
   { segments: ["public-inquiries", ":id"], handle: updateInquiryStatus },
+  // Link-preview cards for /news/:id (served via a vercel.json rewrite for
+  // crawler user-agents; see the rewrite's comment for the full story).
+  { segments: ["news-share-card", ":id"], handle: newsShareCardHandler },
   // --- member portal --------------------------------------------------------
   { segments: ["me", "payments"], handle: mePayments },
   { segments: ["me", "profile"], handle: meUpdateProfile },

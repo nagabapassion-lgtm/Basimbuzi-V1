@@ -282,7 +282,12 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
       typeof window !== 'undefined'
         ? `${window.location.origin}/news/${encodeURIComponent(article.id)}`
         : '';
-    const msg = `*${article.title}*\n_${article.category} · ${formatReadableDate(article.publishedAt)} · By ${article.author}_\n\n${article.summary}${articleUrl ? `\n\nRead full story: ${articleUrl}` : ''}`;
+    const msgBody = `*${article.title}*\n_${article.category} · ${formatReadableDate(article.publishedAt)} · By ${article.author}_\n\n${article.summary}`;
+    // The article link is added exactly ONCE: inside the text for the
+    // wa.me fallback, and as the Web Share `url` field for the native share
+    // sheet. Passing BOTH (text containing the URL + url field) made
+    // WhatsApp render the link twice.
+    const msg = `${msgBody}${articleUrl ? `\n\nRead full story: ${articleUrl}` : ''}`;
     const topImage = resolveClubImageUrl(article.coverImage, 'preset:matchday');
 
     // The share must carry the article's top image: attach it via the native
@@ -290,7 +295,7 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
     try {
       const outcome = await shareArticleWithTopImage(topImage, {
         title: `${article.title} — ${orgProfile.organizationName || 'SC Basimbuzi'}`,
-        text: msg,
+        text: msgBody,
         url: articleUrl || undefined
       });
       if (outcome === 'shared') {

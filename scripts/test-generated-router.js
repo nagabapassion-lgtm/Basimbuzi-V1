@@ -119,6 +119,22 @@ const assert = require('node:assert');
     assert.equal(res.body.success, false);
   });
 
+  await check('10. GET /api/news-share-card/news-123 → 200 HTML card (logo fallback when DB unreachable)', async () => {
+    const res = await call('GET', 'https://localhost/api/news-share-card/news-123');
+    assert.equal(res.statusCode, 200, `expected 200, got ${res.statusCode}`);
+    assert.match(String(res.headers['Content-Type'] || ''), /text\/html/);
+    assert.ok(String(res.body).includes('og:image'), 'card must carry og:image');
+    assert.ok(String(res.body).includes('logo.png'), 'DB unreachable → generic card with club logo');
+    assert.ok(String(res.body).includes('from=card'), 'human redirect target must carry the loop guard');
+  });
+
+  await check('11. GET via rewrite path ?_route=news-share-card/news-123 → same HTML card', async () => {
+    const res = await call('GET', 'https://localhost/api/router?_route=news-share-card/news-123');
+    assert.equal(res.statusCode, 200, `expected 200, got ${res.statusCode}`);
+    assert.match(String(res.headers['Content-Type'] || ''), /text\/html/);
+    assert.ok(String(res.body).includes('og:image'), 'card must carry og:image');
+  });
+
   const passed = results.filter(r => r.ok).length;
   console.log(`\n${passed}/${results.length} smoke checks passed.`);
   process.exit(passed === results.length ? 0 : 1);

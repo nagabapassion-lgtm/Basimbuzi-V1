@@ -6,6 +6,20 @@
       "destination": "/api/router?_route=$1"
     },
     {
+      "source": "/news/:id",
+      "destination": "/api/router?_route=news-share-card/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "regex": "(?i).*(whatsapp|facebookexternalhit|facebot|telegrambot|twitterbot|slackbot|discordbot|linkedinbot|applebot|embedly|quora link preview|pinterest|vkshare).*"
+        }
+      ],
+      "missing": [
+        { "type": "query", "key": "from", "value": "card" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

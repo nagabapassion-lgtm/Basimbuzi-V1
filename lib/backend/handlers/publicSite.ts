@@ -4,6 +4,8 @@ import { getPublicOrgProfile, sanitizeMediaUrl, logAudit } from '../store';
 import { mapInquiryRow } from '../map';
 import { fail, ok, errorResult, getParam } from '../types';
 import type { HandlerCtx, HandlerResult, StaffUser } from '../types';
+import { buildNewsShareCardHtml } from '../newsShareCard';
+import { env } from '../env';
 
 const DEFAULT_PUBLIC_SITE = {
   heroHeadline: 'Pride of the Community. Built on Unity and Football.',
@@ -443,5 +445,72 @@ export const updateInquiryStatus = async (ctx: HandlerCtx): Promise<HandlerResul
     return ok({ success: true, data: mapInquiryRow(data) });
   } catch (err) {
     return errorResult(err);
+  }
+};
+
+// GET /api/news-share-card/:id — per-article link-preview card (public, no auth).
+//
+// Reached through the vercel.json rewrite that sends /news/:id requests from
+// link-preview crawlers (WhatsApp, Facebook, X...) here instead of the SPA —
+// the rewrite carries a user-agent `has` condition and a `missing` guard on
+// ?from=card so the card's own redirect can never loop back into it.
+//
+// This REPLACES the removed middleware.ts: Vercel compiled that file to an
+// ES module it cannot load in this CommonJS project (500
+// MIDDLEWARE_INVOCATION_FAILED on every /news/:id page). The rewrite + this
+// handler run inside the proven, bundled api/router.js instead.
+const CARD_HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8',
+  // Short edge cache: WhatsApp hits the link repeatedly during sharing.
+  'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600'
+};
+
+const GENERIC_CARD_ARTICLE = {
+  id: '',
+  title: 'Club News',
+  category: 'Club News',
+  summary: 'Read the latest stories from the club.',
+  coverImage: ''
+};
+
+export const newsShareCardHandler = async (ctx: HandlerCtx): Promise<HandlerResult> => {
+  const articleId = getParam(ctx, 'id').trim();
+  if (!articleId) return fail(404, { success: false, error: 'Article id is required' });
+
+  try {
+    const [content, organization] = await Promise.all([loadSiteContent(), getPublicOrgProfile()]);
+    const article = (content.news || []).find(
+      (item: any) => String(item?.id) === articleId && item?.status === 'PUBLISHED'
+    );
+
+    // Unknown or DRAFT article: generic club card (logo og:image) — crawlers
+    // still get a valid preview, and nothing ever redirects in a loop.
+    const cardArticle = article
+      ? {
+          id: String(article.id),
+          title: String(article.title || 'Club News'),
+          category: String(article.category || ''),
+          summary: String(article.summary || ''),
+          coverImage: String(article.coverImage || ''),
+          author: article.author ? String(article.author) : undefined
+        }
+      : { ...GENERIC_CARD_ARTICLE, id: articleId };
+
+    const html = buildNewsShareCardHtml({
+      origin: env.PUBLIC_SITE_URL,
+      article: cardArticle,
+      clubName: organization.organizationName,
+      logoUrl: organization.logoUrl
+    });
+    return ok(html, CARD_HEADERS);
+  } catch {
+    // DB/network hiccup: degrade gracefully to a generic logo card, exactly
+    // like the static index.html used to answer crawlers.
+    const html = buildNewsShareCardHtml({
+      origin: env.PUBLIC_SITE_URL,
+      article: { ...GENERIC_CARD_ARTICLE, id: articleId },
+      clubName: 'SC Basimbuzi'
+    });
+    return ok(html, CARD_HEADERS);
   }
 };

@@ -123,7 +123,10 @@ export const buildNewsShareCardHtml = ({ origin, article, clubName, logoUrl }: N
   const imageUrl = resolveShareImageUrl(cleanOrigin, article.coverImage);
   const articleUrl = `${cleanOrigin}/news/${encodeURIComponent(article.id)}`;
   const logo = resolveShareImageUrl(cleanOrigin, logoUrl);
-  const target = `/news/${encodeURIComponent(article.id)}`;
+  // Humans who accidentally receive this card are sent back to the SPA WITH
+  // ?from=card: the vercel.json bot rewrite carries a "missing: from=card"
+  // condition, so the redirect cannot re-enter the card and loop.
+  const target = `/news/${encodeURIComponent(article.id)}?from=card`;
   const category = escapeHtml(article.category || 'Club News');
   const author = escapeHtml(article.author || club);
 
