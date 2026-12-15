@@ -7356,7 +7356,7 @@ var esc2 = (value) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "
 var FONT2 = "font-family:Arial,Helvetica,sans-serif;";
 var buildBroadcastEmail = (opts) => {
   const accent = ACCENT_STYLES[opts.accent || "blue"] || ACCENT_STYLES.blue;
-  const crest = opts.logoUrl || `${env.PUBLIC_SITE_URL}/logo-email.png`;
+  const crest = opts.logoUrl ? resolveShareImageUrl(env.PUBLIC_SITE_URL, opts.logoUrl) : `${env.PUBLIC_SITE_URL}/logo-email.png`;
   const club = esc2(opts.clubName || "SC Basimbuzi");
   const firstNameRaw = String(opts.firstName || "").trim().split(/\s+/)[0] || "";
   const firstName = esc2(firstNameRaw);

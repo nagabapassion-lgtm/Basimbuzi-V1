@@ -184,5 +184,29 @@ check('15. broadcast recipient query only references columns that exist in publi
   }
 });
 
+// --- regression (2026-12-15): the crest once used the stored RELATIVE logo
+// path ('/logo.png') → Gmail rendered a broken image. The crest must always
+// be an ABSOLUTE https URL (resolveShareImageUrl, same as WhatsApp cards).
+check('16. broadcast crest is always an absolute https URL', () => {
+  const rel = buildBroadcastEmail({
+    clubName: 'SC Basimbuzi', subject: 's', markdown: 'b',
+    logoUrl: '/logo.png'
+  });
+  assert.ok(
+    rel.html.includes('src="https://www.scbasimbuzi.site/logo.png"'),
+    'relative logo path was not absolutized for the email'
+  );
+  const abs = buildBroadcastEmail({
+    clubName: 'SC Basimbuzi', subject: 's', markdown: 'b',
+    logoUrl: 'https://example.com/crest.png'
+  });
+  assert.ok(abs.html.includes('src="https://example.com/crest.png"'), 'absolute logo was altered');
+  const none = buildBroadcastEmail({ clubName: 'SC Basimbuzi', subject: 's', markdown: 'b' });
+  assert.ok(
+    none.html.includes('src="https://www.scbasimbuzi.site/logo-email.png"'),
+    'email-optimized fallback crest missing'
+  );
+});
+
 console.log(`\n${passed}/${passed + failed} broadcast/committee checks passed.`);
 process.exit(failed === 0 ? 0 : 1);

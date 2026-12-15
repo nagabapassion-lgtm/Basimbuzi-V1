@@ -319,6 +319,18 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
   preview exactly like buildBroadcastEmail does (firstName || 'member').
   Change is preview-only (BroadcastView.tsx); sent emails were already
   correct.
+- Also in this zip: BROKEN CREST FIX. First real broadcast delivered (owner
+  screenshot) but the crest image was broken: settings.logoUrl is '/logo.png'
+  (RELATIVE) and broadcastEmail used it as-is — email clients have no site
+  context. Fix: crest now goes through resolveShareImageUrl(env.PUBLIC_SITE_URL,
+  logoUrl) (the WhatsApp-card helper; fallback stays /logo-email.png when no
+  logo set). Production https://www.scbasimbuzi.site/logo.png verified 200 via
+  curl. Regression test 16 (relative → absolute, absolute untouched, fallback).
+  SENDER not code-fixable: Brevo rewrote From to sc.basimbuzi1925@13026249.brevosend.com
+  because the gmail sender is unverified — owner instructed to verify the
+  sender in Brevo (Senders & Domains) and set the Google account profile
+  photo for the Gmail avatar; Unsubscribe header is Gmail bulk-sender
+  compliance, keep. Tests now 16/16 + router 14/14 + share-card green.
 
 ### 2026-12-14 b — FIX: middleware.ts broke every /news/:id page (500) + WhatsApp showed the link twice
 - Symptom: after deploying the article-photos zip, EVERY /news/:id page

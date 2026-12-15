@@ -12,6 +12,7 @@
  * quota, and transactional emails keep using Apps Script first + fallback).
  */
 import { markdownToPlainText, renderMarkdownLite } from '../../src/utils/broadcastMarkdown';
+import { resolveShareImageUrl } from './newsShareCard';
 import { env } from './env';
 
 export type BroadcastAccent = 'blue' | 'navy' | 'green' | 'red';
@@ -49,7 +50,14 @@ const FONT = 'font-family:Arial,Helvetica,sans-serif;';
 
 export const buildBroadcastEmail = (opts: BuildBroadcastEmailOptions): { html: string; text: string } => {
   const accent = ACCENT_STYLES[(opts.accent || 'blue') as BroadcastAccent] || ACCENT_STYLES.blue;
-  const crest = opts.logoUrl || `${env.PUBLIC_SITE_URL}/logo-email.png`;
+  // Email clients have NO website context: a stored RELATIVE logo path (the
+  // club's settings.logoUrl is '/logo.png') renders BROKEN in Gmail — this
+  // exact bug shipped 2026-12-15. Resolve to an absolute https URL exactly
+  // like the WhatsApp share cards do; keep the email-optimized crest as the
+  // fallback when no logo is set.
+  const crest = opts.logoUrl
+    ? resolveShareImageUrl(env.PUBLIC_SITE_URL, opts.logoUrl)
+    : `${env.PUBLIC_SITE_URL}/logo-email.png`;
   const club = esc(opts.clubName || 'SC Basimbuzi');
 
   const firstNameRaw = String(opts.firstName || '').trim().split(/\s+/)[0] || '';
