@@ -9,6 +9,7 @@
  *     is covered by the generated-router smoke test #14).
  */
 import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { renderMarkdownInline, renderMarkdownLite, markdownToPlainText, escapeHtml } from '../src/utils/broadcastMarkdown';
 import { buildBroadcastEmail } from '../lib/backend/broadcastEmail';
 
@@ -162,6 +163,25 @@ check('13. renderMarkdownInline handles consecutive lines into one paragraph wit
 
 check('14. empty message still yields a safe paragraph', () => {
   assert.ok(renderMarkdownLite('').includes('<p'));
+});
+
+// --- regression (2026-12-15): the recipients query once selected
+// members.member_id, a column that does NOT exist in the members table —
+// every real broadcast failed with "column members.member_id does not exist"
+// while all hermetic tests passed. Guard: every column named in the handler's
+// members .select(...) must exist in supabase/schema.sql's members table.
+check('15. broadcast recipient query only references columns that exist in public.members', () => {
+  const schema = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
+  const block = schema.match(/create table if not exists public\.members \(([\s\S]*?)\n\);/);
+  assert.ok(block, 'members table definition not found in schema.sql');
+  const allowed = new Set([...block[1].matchAll(/^\s*([a-z_]+)\s/gm)].map(m => m[1]));
+  assert.ok(allowed.has('id') && allowed.has('name') && allowed.has('email'), 'schema column parse failed');
+  const handler = readFileSync(new URL('../lib/backend/handlers/broadcast.ts', import.meta.url), 'utf8');
+  const sel = handler.match(/\.from\('members'\)[\s\S]*?\.select\('([^']+)'\)/);
+  assert.ok(sel, 'members .select(...) not found in broadcast handler');
+  for (const col of sel[1].split(',').map(s => s.trim())) {
+    assert.ok(allowed.has(col), `column "${col}" does not exist in public.members (caused the live "Broadcast not sent" failure)`);
+  }
 });
 
 console.log(`\n${passed}/${passed + failed} broadcast/committee checks passed.`);

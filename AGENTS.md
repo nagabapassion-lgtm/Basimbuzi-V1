@@ -285,6 +285,41 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
   past sends (currently audit-log only); pending: confirmation that the
   2026-12-14 b fix zip was pushed (production /news status recheck).
 
+### 2026-12-15 b — LIVE FIX: broadcast send failed with "column members.member_id does not exist"
+- Symptom: on the owner's branch PREVIEW (they pushed the committee-broadcast
+  zip to a branch), a real broadcast failed in Review & send with
+  "Broadcast not sent — column members.member_id does not exist" (Back to
+  review). Verify-on-server would fail identically (same code path).
+- Root cause: `resolveRecipients()` in `lib/backend/handlers/broadcast.ts`
+  selected `id, member_id, name, email` from `public.members`, but in this
+  schema the member code IS `members.id` (SB-M001 / PAYER-0001) — there is NO
+  `member_id` column on members (that name belongs to OTHER tables:
+  transactions, merch orders, squad rosters, profile submissions). Postgres
+  rejects the whole select → every preview/send failed. All hermetic tests
+  passed because they mock the DB and never hit real Postgres. LESSON: every
+  new `.select('...')` column list must be cross-checked against
+  supabase/schema.sql before shipping.
+- Did: select is now `id, name, email` (all the broadcast needs; the
+  composer sends `m.id || m.memberId` and API member objects carry
+  `id` = row.id, so resolution still matches). Added regression test #15 in
+  scripts/test-broadcast-and-committee.ts: parses the public.members block of
+  supabase/schema.sql and FAILS if any column named in the handler's members
+  `.select(...)` is not a real column. `npm run build` regenerated
+  api/router.js (337.4 kb); the string `id, member_id, name, email` no longer
+  exists in the bundle. Tests: router 14/14, broadcast+committee 15/15,
+  share-card suite all green, tsc clean except the known parked
+  security-hardening error.
+- Deploy: zip `basimbuzi-broadcast-db-fix.zip` (7 files incl. notes) → extract over the
+  repo on the SAME branch, commit, push — Vercel rebuilds the branch preview;
+  retry the broadcast there. No SQL, no env vars.
+- Also in this zip (owner asked about the "Dear Aisha," in the composer):
+  the live preview used a hardcoded SAMPLE name; now it greets the FIRST
+  SELECTED recipient by their real first name (sample 'Aisha' only while
+  nothing is selected) and `{{name}}` body tokens are substituted in the
+  preview exactly like buildBroadcastEmail does (firstName || 'member').
+  Change is preview-only (BroadcastView.tsx); sent emails were already
+  correct.
+
 ### 2026-12-14 b — FIX: middleware.ts broke every /news/:id page (500) + WhatsApp showed the link twice
 - Symptom: after deploying the article-photos zip, EVERY /news/:id page
   returned `500 MIDDLEWARE_INVOCATION_FAILED` (phone browser + WhatsApp

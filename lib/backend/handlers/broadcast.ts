@@ -85,17 +85,20 @@ const resolveRecipients = async (
     return { recipients: [], skippedNoEmail: 0, notFound: 0 };
   }
 
+  // NOTE: members.id IS the member code (SB-M001 / PAYER-0001). The members
+  // table has NO member_id column — selecting one fails the whole query with
+  // "column members.member_id does not exist". Only reference columns that
+  // exist in supabase/schema.sql (guarded by test 15 in
+  // scripts/test-broadcast-and-committee.ts).
   const { data, error } = await getDb()
     .from('members')
-    .select('id, member_id, name, email')
+    .select('id, name, email')
     .limit(20000);
   if (error) throw new Error(error.message);
 
   const byId = new Map<string, any>();
   for (const row of data || []) {
     byId.set(String(row.id || ''), row);
-    const alt = String(row.member_id || '');
-    if (alt && !byId.has(alt)) byId.set(alt, row);
   }
 
   const recipients: BroadcastRecipient[] = [];

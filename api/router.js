@@ -7452,13 +7452,11 @@ var resolveRecipients = async (memberIds) => {
   if (memberIds.length === 0) {
     return { recipients: [], skippedNoEmail: 0, notFound: 0 };
   }
-  const { data, error } = await getDb().from("members").select("id, member_id, name, email").limit(2e4);
+  const { data, error } = await getDb().from("members").select("id, name, email").limit(2e4);
   if (error) throw new Error(error.message);
   const byId = /* @__PURE__ */ new Map();
   for (const row of data || []) {
     byId.set(String(row.id || ""), row);
-    const alt = String(row.member_id || "");
-    if (alt && !byId.has(alt)) byId.set(alt, row);
   }
   const recipients = [];
   const seenEmails = /* @__PURE__ */ new Set();

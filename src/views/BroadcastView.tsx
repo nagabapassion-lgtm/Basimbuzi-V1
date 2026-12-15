@@ -217,7 +217,21 @@ export const BroadcastView: React.FC = () => {
     });
   };
 
-  const previewHtml = useMemo(() => renderMarkdownLite(body), [body]);
+  // Preview greeting name: the real email greets each recipient by their own
+  // first name (buildBroadcastEmail). The preview mirrors that using the FIRST
+  // SELECTED recipient; when nothing is selected yet it shows a sample name so
+  // the layout is still visible. {{name}} tokens in the body are substituted
+  // the same way the backend does (firstName || 'member').
+  const previewFirstName = useMemo(() => {
+    if (selectedIds.size === 0) return 'Aisha';
+    const first = members.find(m => selectedIds.has(m.id || m.memberId || ''));
+    const name = String(first?.name || '').trim();
+    return name ? name.split(/\s+/)[0] : 'member';
+  }, [members, selectedIds]);
+  const previewHtml = useMemo(
+    () => renderMarkdownLite(body.split('{{name}}').join(previewFirstName)),
+    [body, previewFirstName]
+  );
   const accentStyle = ACCENTS.find(a => a.key === accent) || ACCENTS[0];
   const ctaReady = ctaText.trim().length > 0 && /^https?:\/\//i.test(ctaUrl.trim());
 
@@ -444,7 +458,7 @@ export const BroadcastView: React.FC = () => {
                 <div className="px-5 py-4">
                   <div className={`text-[15px] font-bold ${accentStyle.heading}`}>{subject || 'Your subject line'}</div>
                   <div className="border-t-2 my-3" style={{ borderColor: accent === 'navy' ? '#f0b429' : '#e2e8f0' }} />
-                  {greetByName && <p className="text-sm text-slate-700 leading-relaxed mb-3">Dear <span className="font-semibold">Aisha,</span></p>}
+                  {greetByName && <p className="text-sm text-slate-700 leading-relaxed mb-3">Dear <span className="font-semibold">{previewFirstName},</span></p>}
                   <div
                     className="text-sm text-slate-700 [&_p]:mb-3 [&_p]:leading-relaxed [&_h2]:text-[15px] [&_h2]:font-bold [&_h2]:mb-2 [&_h2]:mt-3 [&_ul]:mb-3 [&_ul]:pl-5 [&_ul]:list-disc [&_li]:mb-1 [&_a]:text-blue-700 [&_a]:underline [&_strong]:font-bold [&_em]:italic [&_hr]:my-3"
                     dangerouslySetInnerHTML={{ __html: previewHtml }}
