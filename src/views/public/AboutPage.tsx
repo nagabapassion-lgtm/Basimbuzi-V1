@@ -1,20 +1,32 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Mail, MapPin, Phone } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Mail, MapPin, Phone } from 'lucide-react';
 import { PublicOrgProfile, publicSiteService } from '../../services/publicSiteService';
-import { SupporterInquiry } from '../../types';
+import { CommitteeMember, SupporterInquiry } from '../../types';
 
 interface AboutPageProps {
   clubName: string;
   aboutTitle: string;
   aboutText: string;
   organization: PublicOrgProfile;
+  committee: CommitteeMember[];
+  /** Tapping a president / vice president card opens the committee page. */
+  onOpenCommittee: () => void;
 }
+
+const initialsAvatar = (name: string): string => {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0]?.charAt(0) || '';
+  const second = parts.length > 1 ? parts[parts.length - 1].charAt(0) : '';
+  return `${first}${second}`.toUpperCase() || '?';
+};
 
 export const AboutPage: React.FC<AboutPageProps> = ({
   clubName,
   aboutTitle,
   aboutText,
-  organization
+  organization,
+  committee,
+  onOpenCommittee
 }) => {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -60,6 +72,10 @@ export const AboutPage: React.FC<AboutPageProps> = ({
     setMessage('');
   };
 
+  const president = (committee || []).find(m => m.seat === 'PRESIDENT');
+  const vicePresident = (committee || []).find(m => m.seat === 'VICE_PRESIDENT');
+  const leadershipCards = [president, vicePresident].filter(Boolean) as CommitteeMember[];
+
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-8 py-8 sm:py-12">
       <header className="max-w-3xl mb-10">
@@ -85,6 +101,49 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           </a>
         </div>
       </header>
+
+      {leadershipCards.length > 0 && (
+        <section className="max-w-3xl mb-10">
+          <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">Executive Committee</p>
+          <h2 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white mt-1">
+            Club Leadership
+          </h2>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            Tap a leader to meet the full executive committee.
+          </p>
+          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-5">
+            {leadershipCards.map(member => (
+              <button
+                key={member.id}
+                type="button"
+                onClick={onOpenCommittee}
+                className="group text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex items-center gap-4 hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md transition-all cursor-pointer"
+              >
+                {member.photo ? (
+                  <img
+                    src={member.photo}
+                    alt={member.name}
+                    referrerPolicy="no-referrer"
+                    className="w-16 h-16 shrink-0 object-cover rounded-full border-2 border-blue-100 dark:border-blue-900/60"
+                  />
+                ) : (
+                  <div className="w-16 h-16 shrink-0 rounded-full border-2 border-blue-100 dark:border-blue-900/60 bg-gradient-to-tr from-blue-700 to-indigo-600 text-white flex items-center justify-center text-lg font-extrabold">
+                    {initialsAvatar(member.name)}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-base font-bold text-slate-950 dark:text-white truncate">{member.name}</div>
+                  <div className="text-xs font-bold text-blue-700 dark:text-blue-400 mt-0.5">{member.position}</div>
+                  {member.bio && (
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{member.bio}</div>
+                  )}
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-blue-700 dark:group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section id="join-club" className="max-w-3xl border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-6 sm:p-8">
         <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">Membership &amp; Supporter Desk</p>

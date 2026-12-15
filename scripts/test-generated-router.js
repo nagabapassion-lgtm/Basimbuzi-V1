@@ -3,7 +3,7 @@
  * Smoke test for the GENERATED bundle api/router.js — the file Vercel actually
  * runs (Golden rule #1 in AGENTS.md). Run after every `npm run build`:
  *
- *   node scripts/test-generated-router.js   →  9/9 must pass
+ *   node scripts/test-generated-router.js   →  14/14 must pass
  *
  * Hermetic: no database is contacted. Every probe exercises the real bundled
  * handler end-to-end (URL parsing, _route rewrite path, routing table, auth
@@ -11,9 +11,22 @@
  * would happen (unauthenticated 401s, validation 400s, the always-answerable
  * /api/health, and the 404 fallback).
  */
-process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'https://example.invalid';
+process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:1'; // refused instantly → DB calls fail in ~0ms (hermetic)
 process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'test-key';
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
+
+// supabase-js/postgrest-js retries rejected fetches 3× with exponential
+// backoff (1s+2s+4s ≈ 7s), which would push DB-backed handlers past the
+// 8.5s invocation safety net in this hermetic run. Return an immediate,
+// NON-retryable HTTP 404 instead — probes assert exactly the responses the
+// handlers give when the database says "not there" (default seed content,
+// generic cards, guards). Retries for genuine transient 503s stay enabled
+// in production (lib/backend/db.ts is untouched).
+globalThis.fetch = async () =>
+  new Response(JSON.stringify({ code: '404', message: 'hermetic smoke test stub' }), {
+    status: 404,
+    headers: { 'content-type': 'application/json' }
+  });
 
 const path = require('node:path');
 const handler = require(path.join(__dirname, '..', 'api', 'router.js')).default;
@@ -133,6 +146,30 @@ const assert = require('node:assert');
     assert.equal(res.statusCode, 200, `expected 200, got ${res.statusCode}`);
     assert.match(String(res.headers['Content-Type'] || ''), /text\/html/);
     assert.ok(String(res.body).includes('og:image'), 'card must carry og:image');
+  });
+
+  await check('12. POST /api/admin/broadcast/send without a token → 401/403 guard', async () => {
+    const res = await call('POST', 'https://localhost/api/admin/broadcast/send', {
+      subject: 'Test', body: 'Hello', memberIds: ['x']
+    });
+    assert.ok([401, 403].includes(res.statusCode), `expected 401/403, got ${res.statusCode}`);
+    assert.equal(res.body.success, false);
+  });
+
+  await check('13. POST /api/admin/broadcast/preview without a token → 401/403 guard', async () => {
+    const res = await call('POST', 'https://localhost/api/admin/broadcast/preview', { memberIds: [] });
+    assert.ok([401, 403].includes(res.statusCode), `expected 401/403, got ${res.statusCode}`);
+    assert.equal(res.body.success, false);
+  });
+
+  await check('14. GET /api/public-site includes the committee roster field (defaults to [])', async () => {
+    // The DB is unreachable in this hermetic run → handler falls back to the
+    // DEFAULT_PUBLIC_SITE seed, which must expose the new committee array.
+    const res = await call('GET', 'https://localhost/api/public-site');
+    assert.equal(res.statusCode, 200, `expected 200, got ${res.statusCode}`);
+    const content = res.body && res.body.data && res.body.data.content;
+    assert.ok(content, 'public-site payload must contain data.content');
+    assert.ok(Array.isArray(content.committee), 'content.committee must be an array');
   });
 
   const passed = results.filter(r => r.ok).length;

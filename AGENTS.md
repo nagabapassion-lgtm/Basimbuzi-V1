@@ -68,7 +68,7 @@ configured the app falls back to on-screen devCodes.
    nothing until you re-run `npm run build` (or the esbuild command in
    `package.json`). A push with stale/missing `api/router.js` is a broken
    deployment. After building, smoke-test locally:
-   `node scripts/test-generated-router.js` (9/9 must pass).
+   `node scripts/test-generated-router.js` (14/14 must pass).
 2. **Never call `signInWithPassword` on the shared `getDb()` client.** supabase-js
    keeps the user session in memory and every later table query would be sent
    with the user's token (role `authenticated` → permission denied). This
@@ -227,40 +227,63 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
-### 2026-12-14 d — Merchandise ordering now opens on member sign-in and allows numbers 15–99
-- Did: changed the merchandise order modal to select the "I'm a member" tab
-  first and show it before the guest option; closing/reopening the modal
-  resets to the member tab. Updated frontend and backend shirt-number
-  validation to accept 15–99 only, while still allowing an empty optional
-  number. Updated the placeholder and focused merch validation test.
-- Why: owner asked for member ordering to be the primary option and for shirt
-  numbers to start at 15.
-- Verified: `npm test` passed 82/82; `npm run build` passed and rebuilt
-  `api/router.js` + source map; generated-router smoke test passed 11/11;
-  `git diff --check` passed. `npm run lint` remains blocked by the
-  pre-existing parked `security-hardening.test.ts` import of the missing
-  `lib/backend/rate-limit` module.
-- Deploy: no database migration or environment-variable change is required;
-  rebuild and commit `api/router.js` before deploying.
-- Next: verify the deployed merchandise modal opens on "I'm a member" and
-  rejects shirt numbers below 15.
-
-### 2026-12-14 c — OTP and signup links now remain valid for 24 hours
-- Did: changed OTP validity from 10 minutes to 24 hours; changed staff
-  password/setup links and member profile signup links from 72/48 hours to
-  24 hours. Updated the OTP email copy, password-link UI, staff invite UI,
-  backend contract, migration comments, and focused expiry tests.
-- Why: owner asked for a consistent 24-hour validity window for OTPs and
-  signup links.
-- Verified: `npm test` passed 82/82; `npm run build` passed and rebuilt
-  `api/router.js` + source map; generated-router smoke test passed 11/11;
-  `git diff --check` passed. `npm run lint` remains blocked by the pre-existing
-  parked `security-hardening.test.ts` import of the missing
-  `lib/backend/rate-limit` module.
-- Deploy: no database migration or environment-variable change is required;
-  rebuild and commit `api/router.js` before deploying.
-- Next: verify the deployed OTP email and both signup-link flows still expire
-  after 24 hours.
+### 2026-12-15 — Executive committee pages + Brevo member broadcasts (branch work, owner request)
+- Did (ALL built on the owner's "cool features" brief — deployed via a GitHub
+  Desktop branch `cool-features`, see DEPLOY-NOTES.txt):
+  **1) Executive committee** — new `CommitteeMember`/`CommitteeSeat`
+  (`PRESIDENT|VICE_PRESIDENT|MEMBER`) stored in `site_content.content.committee`
+  (no DB migration). Backend: defaults + `normalizeSiteShape` + sanitizer
+  (max 40 members, name/position/photo/bio sanitized, seat allow-list) in
+  `lib/backend/handlers/publicSite.ts`; edited by `canManageWebsite` staff
+  (CMS manager = Media Desk) via the existing POST /api/public-site flow.
+  Public: About page shows President/VP tap-through cards (hidden until
+  content exists) → new standalone page `/committee` (CommitteePage.tsx,
+  route in PublicSiteView.tsx) shows ONLY the roster — owner requirement.
+  CMS: new "Executive Committee" tab in WebsiteCmsView.tsx (list, add/edit
+  modal with portrait upload + seat select enforcing one President/one VP,
+  short bio).
+  **2) Brevo member broadcasts** — new permission `canBroadcastMessages`
+  (defaults: OWNER true, everyone else false; granted per user in the
+  Administrators tab checkboxes; mirrored in lib/backend/permissions.ts),
+  new ActiveTab `broadcast` + sidebar entry gated by it, new BroadcastView
+  (compose: subject + markdown-lite body with toolbar, 4 accent themes,
+  optional "Dear <first name>," greeting + `{{name}}` token, optional CTA
+  button, LIVE preview rendered by the SAME renderer as the backend;
+  recipients: quick filters (dues/gender/profile/country/school chips) +
+  manual pick with search; server-verified count via preview endpoint).
+  Backend: `lib/backend/handlers/broadcast.ts` — POST
+  `admin/broadcast/preview` + `admin/broadcast/send` (route table additions).
+  Recipients re-resolved server-side from member IDs (UI counts can't
+  drift), members without a plausible email skipped + counted, deduped by
+  email, cap 120/send, chunked concurrency 8, ONE email per recipient via
+  `sendBrevoEmail` — deliberately NOT `sendViaAnyProvider`: broadcasts are
+  Brevo-only, all existing email (receipts/OTP/invites/merch) keeps
+  Apps-Script-first + Brevo fallback. No BREVO_API_KEY → clean 503 telling
+  the operator broadcasts need Brevo. Audited as BROADCAST_SENT.
+  New shared renderer `src/utils/broadcastMarkdown.ts` (pure; imported by
+  BOTH BroadcastView preview and `lib/backend/broadcastEmail.ts` — escapes
+  HTML first, https-only links, javascript: never becomes an href).
+- Verified: `npx tsc --noEmit` clean (only the parked/security-hardening
+  pre-existing error); `npm test` 81/81;
+  `npx tsx scripts/test-broadcast-and-committee.ts` 14/14 (markdown,
+  security escaping, personalization, CTA guard, accents, plain-text twin);
+  `node scripts/test-generated-router.js` 14/14 (NEW checks 12–14:
+  broadcast endpoints 401-guarded without a token, public-site payload
+  carries `committee: []`). SMOKE-TEST GOTCHA discovered: postgrest-js
+  2.119.2 retries rejected fetches 3× with 1s/2s/4s backoff ≈ 7s per call,
+  which blew the hermetic run's 8.5s safety net (public-site awaits two DB
+  calls sequentially). The smoke test now stubs `globalThis.fetch` with an
+  immediate NON-retryable HTTP 404 Response — production retry behavior
+  (good for transient PostgREST 503s) untouched in db.ts. `npm run build`
+  regenerated api/router.js (337.5 kb).
+- Deploy: zip `basimbuzi-committee-broadcast.zip` → owner creates branch
+  `cool-features` in GitHub Desktop → extract → commit → push → test on the
+  Vercel preview → merge to main when happy (full steps in DEPLOY-NOTES.txt).
+  No DB changes, no new env vars.
+- Next: verify production after merge (committee page live, test broadcast
+  to self); consider a broadcast history panel if the owner wants to review
+  past sends (currently audit-log only); pending: confirmation that the
+  2026-12-14 b fix zip was pushed (production /news status recheck).
 
 ### 2026-12-14 b — FIX: middleware.ts broke every /news/:id page (500) + WhatsApp showed the link twice
 - Symptom: after deploying the article-photos zip, EVERY /news/:id page

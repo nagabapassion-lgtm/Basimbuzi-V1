@@ -166,7 +166,8 @@ export const DEFAULT_PUBLIC_SITE_CONTENT: PublicSiteContent = {
       sizes: ['S', 'M', 'L', 'XL', 'XXL'],
       inStock: true
     }
-  ]
+  ],
+  committee: []
 };
 
 const PUBLIC_SITE_CACHE_KEY = 'scb_public_site_public_v1';

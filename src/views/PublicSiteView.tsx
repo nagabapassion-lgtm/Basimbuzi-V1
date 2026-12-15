@@ -22,6 +22,7 @@ import { MerchandisePage } from './public/MerchandisePage';
 import { MemberPortalPage } from './public/MemberPortalPage';
 import { NewsPage } from './public/NewsPage';
 import { AboutPage } from './public/AboutPage';
+import { CommitteePage } from './public/CommitteePage';
 import {
   ArrowLeft,
   ArrowRight,
@@ -47,6 +48,7 @@ type PublicPageRoute =
   | { page: 'home' }
   | { page: 'news' }
   | { page: 'about' }
+  | { page: 'committee' }
   | { page: 'news-detail'; articleId: string }
   | { page: 'fixtures' }
   | { page: 'merchandise' }
@@ -73,6 +75,9 @@ const getPublicRouteFromPath = (): PublicPageRoute => {
   }
   if (/^\/about$/i.test(path)) {
     return { page: 'about' };
+  }
+  if (/^\/committee$/i.test(path)) {
+    return { page: 'committee' };
   }
   if (/^\/fixtures$/i.test(path)) {
     return { page: 'fixtures' };
@@ -179,6 +184,8 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
       document.title = `News | ${clubName}`;
     } else if (route.page === 'about') {
       document.title = `About & Join | ${clubName}`;
+    } else if (route.page === 'committee') {
+      document.title = `Executive Committee | ${clubName}`;
     } else if (route.page === 'fixtures') {
       document.title = `Fixtures & Results | ${clubName}`;
     } else if (route.page === 'merchandise') {
@@ -473,6 +480,18 @@ export const PublicSiteView: React.FC<PublicSiteViewProps> = ({ onNavigateAdmin 
             aboutTitle={siteContent.aboutTitle}
             aboutText={siteContent.aboutText}
             organization={orgProfile}
+            committee={siteContent.committee || []}
+            onOpenCommittee={() => navigateToPublicPath('/committee')}
+          />
+        )}
+
+        {/* Standalone executive committee roster (/committee) — committee only,
+            no other sections, reached from the About page leadership cards. */}
+        {route.page === 'committee' && (
+          <CommitteePage
+            clubName={clubName}
+            members={siteContent.committee || []}
+            onBack={() => navigateToPublicPath('/about')}
           />
         )}
 

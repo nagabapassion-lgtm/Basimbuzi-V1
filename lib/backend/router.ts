@@ -44,6 +44,7 @@ import {
   updatePlayer
 } from './handlers/squad';
 import { execSummary } from './handlers/exec';
+import { broadcastPreview, broadcastSend } from './handlers/broadcast';
 
 /**
  * Central API route table.
@@ -171,7 +172,11 @@ const routes: RouteDef[] = [
   { segments: ['admin', 'squad', 'injuries', ':id'], handle: updateInjury },
 
   // --- executive summary (Phase D) ------------------------------------------
-  { segments: ['admin', 'exec-summary'], handle: execSummary }
+  { segments: ['admin', 'exec-summary'], handle: execSummary },
+
+  // --- member broadcasts (Brevo-only pipeline; see handlers/broadcast.ts) ----
+  { segments: ['admin', 'broadcast', 'preview'], handle: broadcastPreview },
+  { segments: ['admin', 'broadcast', 'send'], handle: broadcastSend }
 ];
 
 export interface MatchedRoute {

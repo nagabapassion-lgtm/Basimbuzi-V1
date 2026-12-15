@@ -32,6 +32,9 @@ export interface UserPermissions {
   canManageSquad?: boolean;
   /** Executive Summary tab (president / vice president). */
   canViewExecSummary?: boolean;
+  /** Broadcast tab: send Brevo email blasts to many members at once
+   *  (reserved for special club announcements — granted per user). */
+  canBroadcastMessages?: boolean;
 }
 
 export interface User {
@@ -279,7 +282,8 @@ export type ActiveTab =
   | 'users'
   | 'sync'
   | 'settings'
-  | 'audit';
+  | 'audit'
+  | 'broadcast';
 
 export type NewsCategory = 'Match Report' | 'Club Notice' | 'Community' | 'Academy' | 'Transfer';
 
@@ -329,6 +333,25 @@ export interface ClubMerchItem {
   inStock: boolean;
 }
 
+/**
+ * Executive committee roster — edited by the CMS manager exactly like news
+ * and fixtures, and rendered on the public site at /committee. `seat` drives
+ * the two feature cards on the About page (president / vice president);
+ * everyone else is listed on the committee page only.
+ */
+export type CommitteeSeat = 'PRESIDENT' | 'VICE_PRESIDENT' | 'MEMBER';
+
+export interface CommitteeMember {
+  id: string;
+  name: string;
+  position: string;
+  seat: CommitteeSeat;
+  /** Uploaded portrait (site-media URL). Empty → initials avatar. */
+  photo?: string;
+  /** Optional one-line bio shown on the committee page. */
+  bio?: string;
+}
+
 export interface PublicSiteContent {
   heroHeadline: string;
   heroSubheadline: string;
@@ -344,6 +367,7 @@ export interface PublicSiteContent {
   news: ClubNewsPost[];
   fixtures: ClubFixture[];
   merch: ClubMerchItem[];
+  committee: CommitteeMember[];
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -661,7 +685,8 @@ export const PERMISSION_FLAGS: Array<keyof UserPermissions> = [
   'canFulfilMerch',
   'canManageDocuments',
   'canManageSquad',
-  'canViewExecSummary'
+  'canViewExecSummary',
+  'canBroadcastMessages'
 ];
 
 export const ROLE_LABELS: Record<UserRole, string> = {
@@ -687,6 +712,7 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canManageUsers: true,
         canEditSettings: true,
         canManageWebsite: true,
+        canBroadcastMessages: true,
         canEditMembers: true,
         canApproveMerchPayments: true,
         canFulfilMerch: true,

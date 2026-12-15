@@ -24,6 +24,7 @@ import { MerchOrdersView } from './views/MerchOrdersView';
 import { ClubDocumentsView } from './views/ClubDocumentsView';
 import { SquadView } from './views/SquadView';
 import { ExecSummaryView } from './views/ExecSummaryView';
+import { BroadcastView } from './views/BroadcastView';
 import { PrivacyPage } from './views/public/PrivacyPage';
 import { SetPasswordPage } from './views/public/SetPasswordPage';
 
@@ -182,6 +183,8 @@ const MainLayout: React.FC = () => {
         return <ExecSummaryView />;
       case 'website':
         return <WebsiteCmsView onPreviewPublicSite={openPublicSite} />;
+      case 'broadcast':
+        return <BroadcastView />;
       case 'users':
         return <UserManagementView />;
       case 'settings':
