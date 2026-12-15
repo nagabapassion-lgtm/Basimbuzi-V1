@@ -153,6 +153,8 @@ var init_permissions = __esm({
             canManageUsers: true,
             canEditSettings: true,
             canManageWebsite: true,
+            // Broadcast is granted per user; the OWNER always has it.
+            canBroadcastMessages: true,
             canEditMembers: true,
             canApproveMerchPayments: true,
             canFulfilMerch: true,
@@ -425,7 +427,7 @@ var init_auth = __esm({
       };
     };
     isOwner = (user) => user.role === "OWNER";
-    OTP_TTL_MS = 24 * 60 * 60 * 1e3;
+    OTP_TTL_MS = 10 * 60 * 1e3;
     OTP_MAX_ATTEMPTS = 5;
     OTP_RESEND_COOLDOWN_MS = 30 * 1e3;
     hashOtpCode = (email, code) => import_crypto.default.createHash("sha256").update(`${String(email).trim().toLowerCase()}:${String(code).trim()}:${secretKey()}`).digest("hex");
@@ -759,7 +761,7 @@ var sendOtpEmail = async (email, code, purpose) => {
     <td style="padding:24px 26px 26px;">
       <div style="font-size:18px; font-weight:bold; color:${NAVY_DEEP};">${heading}</div>
       <p style="font-size:13px; color:${INK}; line-height:1.7; margin:10px 0 18px;">
-        Use the 6-digit code below to sign in. It expires in 24 hours and can be used once.
+        Use the 6-digit code below to sign in. It expires in 10 minutes and can be used once.
       </p>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
         <td align="center" style="background-color:${CREAM}; border:1px dashed ${GOLD}; border-radius:12px; padding:20px 0 22px;">
@@ -779,7 +781,7 @@ var sendOtpEmail = async (email, code, purpose) => {
       "SC Basimbuzi \u2014 sign-in code",
       "",
       `Your 6-digit code is: ${code}`,
-      "It expires in 24 hours and can be used once.",
+      "It expires in 10 minutes and can be used once.",
       "Never share this code."
     ].join("\n"),
     tags: [isMember ? "member_otp" : "staff_otp"]
@@ -2292,8 +2294,7 @@ init_permissions();
 // lib/backend/invite-logic.ts
 var import_crypto3 = __toESM(require("crypto"));
 init_env();
-var SIGNUP_TTL_HOURS = 24;
-var INVITE_TTL_HOURS = SIGNUP_TTL_HOURS;
+var INVITE_TTL_HOURS = 72;
 var MIN_INVITE_PASSWORD_LENGTH = 8;
 var MAX_INVITE_PASSWORD_LENGTH = 100;
 var generateInviteToken = () => import_crypto3.default.randomBytes(32).toString("base64url");
@@ -3459,6 +3460,10 @@ var DEFAULT_PUBLIC_SITE = {
       inStock: true
     }
   ],
+  // Executive committee roster — filled in by the CMS manager (Media Desk)
+  // exactly like news; the public About page shows the president / vice
+  // president cards and /committee lists everyone. Empty until edited.
+  committee: [],
   merchPaymentInfo: ""
 };
 var normalizeSiteShape = (parsed) => ({
@@ -3466,7 +3471,8 @@ var normalizeSiteShape = (parsed) => ({
   ...parsed,
   news: Array.isArray(parsed?.news) ? parsed.news : DEFAULT_PUBLIC_SITE.news,
   fixtures: Array.isArray(parsed?.fixtures) ? parsed.fixtures : DEFAULT_PUBLIC_SITE.fixtures,
-  merch: Array.isArray(parsed?.merch) ? parsed.merch : DEFAULT_PUBLIC_SITE.merch
+  merch: Array.isArray(parsed?.merch) ? parsed.merch : DEFAULT_PUBLIC_SITE.merch,
+  committee: Array.isArray(parsed?.committee) ? parsed.committee : []
 });
 var loadSiteContent = async () => {
   const { data } = await getDb().from("site_content").select("content").eq("id", 1).maybeSingle();
@@ -3565,6 +3571,15 @@ var savePublicSite = async (ctx) => {
       inStock: m?.inStock !== false
     })) : DEFAULT_PUBLIC_SITE.merch;
     const merchPaymentInfo = String(incoming.merchPaymentInfo ?? DEFAULT_PUBLIC_SITE.merchPaymentInfo).trim().slice(0, 600);
+    const ALLOWED_SEATS = /* @__PURE__ */ new Set(["PRESIDENT", "VICE_PRESIDENT", "MEMBER"]);
+    const sanitizedCommittee = Array.isArray(incoming.committee) ? incoming.committee.slice(0, 40).map((m, idx) => ({
+      id: String(m?.id || `com-${Date.now()}-${idx}`).slice(0, 64),
+      name: String(m?.name || "").trim().slice(0, 80),
+      position: String(m?.position || "Committee Member").trim().slice(0, 60) || "Committee Member",
+      seat: ALLOWED_SEATS.has(m?.seat) ? m.seat : "MEMBER",
+      photo: sanitizeMediaUrl(m?.photo, ""),
+      bio: String(m?.bio || "").trim().slice(0, 300)
+    })).filter((m) => m.name) : [];
     const sanitizedContent = {
       heroHeadline: String(incoming.heroHeadline || DEFAULT_PUBLIC_SITE.heroHeadline).trim().slice(0, 180),
       heroSubheadline: String(incoming.heroSubheadline || DEFAULT_PUBLIC_SITE.heroSubheadline).trim().slice(0, 450),
@@ -3579,6 +3594,7 @@ var savePublicSite = async (ctx) => {
       news: sanitizedNews,
       fixtures: normalizedFixtures,
       merch: sanitizedMerch,
+      committee: sanitizedCommittee,
       merchPaymentInfo,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
       updatedBy: operator.email
@@ -4495,7 +4511,7 @@ var claimLink = async (ctx) => {
       return fail(404, { success: false, error: "Member not found." });
     }
     const rawToken = import_crypto6.default.randomBytes(16).toString("hex");
-    const expiresAt = new Date(Date.now() + SIGNUP_TTL_HOURS * 60 * 60 * 1e3).toISOString();
+    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1e3).toISOString();
     const { error: updErr } = await getDb().from("members").update({ claim_token: rawToken, claim_token_expires_at: expiresAt, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", memberId);
     if (updErr) throw new Error(updErr.message);
     return ok({
@@ -5427,8 +5443,8 @@ var validateShirtName = (raw) => {
 var validateShirtNumber = (raw) => {
   const text = String(raw ?? "").trim();
   if (!text) return { status: "ok", value: 0 };
-  if (!/^\d{1,2}$/.test(text) || Number(text) < 15 || Number(text) > 99) {
-    return { status: "error", error: "Shirt number must be a whole number between 15 and 99." };
+  if (!/^\d{1,2}$/.test(text) || Number(text) < 1 || Number(text) > 99) {
+    return { status: "error", error: "Shirt number must be a whole number between 1 and 99." };
   }
   return { status: "ok", value: Number(text) };
 };
@@ -7234,6 +7250,371 @@ var execSummary = async (ctx) => {
   }
 };
 
+// lib/backend/handlers/broadcast.ts
+init_db();
+init_auth();
+init_env();
+
+// src/utils/broadcastMarkdown.ts
+var escapeHtml2 = (value) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+var renderMarkdownInline = (rawLine) => {
+  let out = escapeHtml2(rawLine);
+  const parked = [];
+  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, (_m, label, url) => {
+    parked.push(`<a href="${url}" style="color:#1d4ed8; text-decoration:underline;">${label}</a>`);
+    return `\0${parked.length - 1}\0`;
+  });
+  out = out.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)]+)/gi, (_m, pre, url) => {
+    return `${pre}<a href="${url}" style="color:#1d4ed8; text-decoration:underline;">${url}</a>`;
+  });
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[^A-Za-z0-9_])_([^_]+)_(?![A-Za-z0-9_])/g, "$1<em>$2</em>");
+  out = out.replace(/\u0000(\d+)\u0000/g, (_m, idx) => parked[Number(idx)] ?? "");
+  return out;
+};
+var renderMarkdownLite = (markdown) => {
+  const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n");
+  const blocks = [];
+  let paragraph = [];
+  let list = [];
+  const flushParagraph = () => {
+    if (paragraph.length > 0) {
+      blocks.push(
+        `<p style="margin:0 0 14px; line-height:1.75;">${paragraph.map(renderMarkdownInline).join("<br />")}</p>`
+      );
+      paragraph = [];
+    }
+  };
+  const flushList = () => {
+    if (list.length > 0) {
+      blocks.push(
+        `<ul style="margin:0 0 14px; padding-left:22px;">${list.map((item) => `<li style="margin:0 0 6px; line-height:1.6;">${renderMarkdownInline(item)}</li>`).join("")}</ul>`
+      );
+      list = [];
+    }
+  };
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      flushList();
+      flushParagraph();
+      continue;
+    }
+    if (/^---+$/.test(trimmed)) {
+      flushList();
+      flushParagraph();
+      blocks.push('<hr style="border:none; border-top:1px solid #e2e8f0; margin:18px 0;" />');
+      continue;
+    }
+    const heading = trimmed.match(/^#{2,3}\s+(.*)$/);
+    if (heading) {
+      flushList();
+      flushParagraph();
+      blocks.push(
+        `<h2 style="margin:18px 0 8px; font-size:17px; line-height:1.4;">${renderMarkdownInline(heading[1])}</h2>`
+      );
+      continue;
+    }
+    const bullet = trimmed.match(/^[-*]\s+(.*)$/);
+    if (bullet) {
+      flushParagraph();
+      list.push(bullet[1]);
+      continue;
+    }
+    flushList();
+    paragraph.push(trimmed);
+  }
+  flushList();
+  flushParagraph();
+  return blocks.join("\n") || '<p style="margin:0;"></p>';
+};
+var markdownToPlainText = (markdown) => {
+  const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^---+$/.test(trimmed)) {
+      out.push("\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
+      continue;
+    }
+    let text = trimmed.replace(/^#{2,3}\s+/, "").replace(/^[-*]\s+/, "\u2022 ").replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, "$1 ($2)");
+    text = text.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|[^A-Za-z0-9_])_([^_]+)_(?![A-Za-z0-9_])/g, "$1$2");
+    out.push(text);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+};
+
+// lib/backend/broadcastEmail.ts
+init_env();
+var ACCENT_STYLES = {
+  blue: { pillBg: "#2563eb", heading: "#1d4ed8", buttonBg: "#2563eb", rule: "#dbeafe" },
+  navy: { pillBg: "#1e2a5e", heading: "#1e2a5e", buttonBg: "#1e2a5e", rule: "#f0b429" },
+  green: { pillBg: "#047857", heading: "#047857", buttonBg: "#047857", rule: "#d1fae5" },
+  red: { pillBg: "#b91c1c", heading: "#b91c1c", buttonBg: "#b91c1c", rule: "#fee2e2" }
+};
+var esc2 = (value) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+var FONT2 = "font-family:Arial,Helvetica,sans-serif;";
+var buildBroadcastEmail = (opts) => {
+  const accent = ACCENT_STYLES[opts.accent || "blue"] || ACCENT_STYLES.blue;
+  const crest = opts.logoUrl ? resolveShareImageUrl(env.PUBLIC_SITE_URL, opts.logoUrl) : `${env.PUBLIC_SITE_URL}/logo-email.png`;
+  const club = esc2(opts.clubName || "SC Basimbuzi");
+  const firstNameRaw = String(opts.firstName || "").trim().split(/\s+/)[0] || "";
+  const firstName = esc2(firstNameRaw);
+  let bodyHtml = renderMarkdownLite(opts.markdown || "");
+  if (opts.greetByName && firstName) {
+    bodyHtml = `<p style="margin:0 0 14px; line-height:1.75;">Dear ${firstName},</p>
+${bodyHtml}`;
+  }
+  bodyHtml = bodyHtml.split("{{name}}").join(firstName || "member");
+  const cta = opts.ctaText && opts.ctaUrl && /^https?:\/\//i.test(String(opts.ctaUrl)) ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 4px;"><tr>
+           <td bgcolor="${accent.buttonBg}" style="border-radius:10px;">
+             <a href="${esc2(opts.ctaUrl)}" style="display:inline-block; padding:12px 26px; ${FONT2} font-size:13px; font-weight:bold; color:#ffffff; text-decoration:none; border-radius:10px;">${esc2(opts.ctaText)}</a>
+           </td>
+         </tr></table>` : "";
+  const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${esc2(opts.subject)}</title></head>
+<body style="margin:0; padding:0; ${FONT2} background:#eef1f6;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f6; padding:26px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px; max-width:100%; background:#ffffff; border-radius:16px; overflow:hidden; border:1px solid #e5e9f2;">
+        <tr>
+          <td align="center" style="padding:26px 20px 18px; background:#15204a;">
+            <img src="${esc2(crest)}" alt="${club}" width="52" height="52" style="display:block; border-radius:12px; background:#ffffff; padding:4px; border:1px solid rgba(255,255,255,0.35);" />
+            <div style="margin-top:10px; font-size:11px; font-weight:bold; letter-spacing:1px; text-transform:uppercase; color:#ffffff; background:${accent.pillBg}; border-radius:999px; padding:5px 14px; display:inline-block;">Member Broadcast</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:26px 30px 10px; color:#1f2937; font-size:14px;">
+            <div style="font-size:19px; font-weight:bold; color:${accent.heading}; line-height:1.4; margin:0 0 16px;">${esc2(opts.subject)}</div>
+            <div style="border-top:2px solid ${accent.rule}; margin:0 0 18px;"></div>
+            ${bodyHtml}
+            ${cta}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:18px 30px 26px;">
+            <div style="border-top:1px solid #edf0f5; padding-top:14px; font-size:11px; color:#64748b; line-height:1.7;">
+              You are receiving this message as a registered member of ${club}.<br />
+              Reply to this email or contact the club to update your details.
+            </div>
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+  const textGreeting = opts.greetByName && firstNameRaw ? `Dear ${firstNameRaw},
+
+` : "";
+  const textBody = markdownToPlainText(opts.markdown || "").split("{{name}}").join(firstNameRaw || "member");
+  const ctaTextPlain = opts.ctaText && opts.ctaUrl ? `
+
+${opts.ctaText}: ${opts.ctaUrl}` : "";
+  const text = `${textGreeting}${textBody}${ctaTextPlain}
+
+\u2014 ${opts.clubName || "SC Basimbuzi"}`;
+  return { html, text };
+};
+
+// lib/backend/handlers/broadcast.ts
+var MAX_BROADCAST_RECIPIENTS = 120;
+var SEND_CONCURRENCY = 8;
+var EMAIL_REGEX4 = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+var ALLOWED_ACCENTS = ["blue", "navy", "green", "red"];
+var canBroadcast = (user) => user.role === "OWNER" || user.permissions.canBroadcastMessages === true;
+var requireBroadcaster = async (ctx) => {
+  const auth = await requireStaff(ctx);
+  if (auth.ok === false) return auth;
+  if (!canBroadcast(auth.user)) {
+    return {
+      ok: false,
+      response: fail(403, {
+        success: false,
+        error: 'Unauthorized: You do not have the broadcast permission. Ask the owner to grant "Can broadcast messages to members".'
+      })
+    };
+  }
+  return auth;
+};
+var cleanId = (value) => String(value ?? "").trim();
+var parseMemberIds = (raw) => {
+  const list = Array.isArray(raw) ? raw.map(cleanId) : [];
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const id of list) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+};
+var resolveRecipients = async (memberIds) => {
+  if (memberIds.length === 0) {
+    return { recipients: [], skippedNoEmail: 0, notFound: 0 };
+  }
+  const { data, error } = await getDb().from("members").select("id, name, email").limit(2e4);
+  if (error) throw new Error(error.message);
+  const byId = /* @__PURE__ */ new Map();
+  for (const row of data || []) {
+    byId.set(String(row.id || ""), row);
+  }
+  const recipients = [];
+  const seenEmails = /* @__PURE__ */ new Set();
+  let skippedNoEmail = 0;
+  let notFound = 0;
+  for (const id of memberIds) {
+    const row = byId.get(id);
+    if (!row) {
+      notFound += 1;
+      continue;
+    }
+    const email = String(row.email || "").trim().toLowerCase();
+    const name = String(row.name || "").trim();
+    if (!email || !EMAIL_REGEX4.test(email)) {
+      skippedNoEmail += 1;
+      continue;
+    }
+    if (seenEmails.has(email)) continue;
+    seenEmails.add(email);
+    recipients.push({ id: String(row.id || id), name, email });
+  }
+  return { recipients, skippedNoEmail, notFound };
+};
+var broadcastPreview = async (ctx) => {
+  try {
+    const auth = await requireBroadcaster(ctx);
+    if (auth.ok === false) return auth.response;
+    const memberIds = parseMemberIds(ctx.body?.memberIds);
+    if (memberIds.length > MAX_BROADCAST_RECIPIENTS) {
+      return fail(400, {
+        success: false,
+        error: `A broadcast can reach at most ${MAX_BROADCAST_RECIPIENTS} members per send. Please deselect some recipients and send the rest as a second broadcast.`
+      });
+    }
+    const { recipients, skippedNoEmail, notFound } = await resolveRecipients(memberIds);
+    return ok({
+      success: true,
+      data: {
+        count: recipients.length,
+        skippedNoEmail,
+        notFound,
+        recipients: recipients.map((r) => ({ name: r.name, email: r.email }))
+      }
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+var broadcastSend = async (ctx) => {
+  try {
+    const auth = await requireBroadcaster(ctx);
+    if (auth.ok === false) return auth.response;
+    const operator = auth.user;
+    if (!env.BREVO_API_KEY) {
+      return fail(503, {
+        success: false,
+        error: "Broadcasts are sent with Brevo, but BREVO_API_KEY is not configured in Vercel. Regular receipt and sign-in emails are unaffected."
+      });
+    }
+    const subject = String(ctx.body?.subject || "").trim().slice(0, 150);
+    const body = String(ctx.body?.body || "").trim().slice(0, 8e3);
+    const accent = ALLOWED_ACCENTS.includes(ctx.body?.accent) ? ctx.body.accent : "blue";
+    const greetByName = ctx.body?.greetByName === true;
+    const ctaText = String(ctx.body?.ctaText || "").trim().slice(0, 60);
+    const ctaUrl = String(ctx.body?.ctaUrl || "").trim().slice(0, 500);
+    if (!subject) {
+      return fail(400, { success: false, error: "Please write a subject line for the broadcast." });
+    }
+    if (!body) {
+      return fail(400, { success: false, error: "Please write the message body before sending." });
+    }
+    const memberIds = parseMemberIds(ctx.body?.memberIds);
+    if (memberIds.length === 0) {
+      return fail(400, { success: false, error: "Select at least one recipient before sending." });
+    }
+    if (memberIds.length > MAX_BROADCAST_RECIPIENTS) {
+      return fail(400, {
+        success: false,
+        error: `A broadcast can reach at most ${MAX_BROADCAST_RECIPIENTS} members per send. Please deselect some recipients and send the rest as a second broadcast.`
+      });
+    }
+    const { recipients, skippedNoEmail, notFound } = await resolveRecipients(memberIds);
+    if (recipients.length === 0) {
+      return fail(400, {
+        success: false,
+        error: skippedNoEmail > 0 ? "None of the selected members has an email address on file, so there is nothing to send." : "No matching members were found for the selected recipients."
+      });
+    }
+    const organization = await getPublicOrgProfile();
+    let sent = 0;
+    let failed = 0;
+    const errors = [];
+    for (let i = 0; i < recipients.length; i += SEND_CONCURRENCY) {
+      const chunk = recipients.slice(i, i + SEND_CONCURRENCY);
+      await Promise.all(
+        chunk.map(async (member) => {
+          try {
+            const { html, text } = buildBroadcastEmail({
+              clubName: organization.organizationName,
+              logoUrl: organization.logoUrl,
+              subject,
+              markdown: body,
+              accent,
+              greetByName,
+              firstName: member.name,
+              ctaText: ctaText || void 0,
+              ctaUrl: ctaUrl || void 0
+            });
+            const result = await sendBrevoEmail({
+              to: member.email,
+              toName: member.name || void 0,
+              subject,
+              html,
+              text,
+              tags: ["member-broadcast"]
+            });
+            if (result.status === "ok") {
+              sent += 1;
+            } else {
+              failed += 1;
+              if (errors.length < 12) {
+                errors.push(`${member.email}: ${result.detail || result.reason || "send failed"}`);
+              }
+            }
+          } catch (err) {
+            failed += 1;
+            if (errors.length < 12) {
+              errors.push(`${member.email}: ${err instanceof Error ? err.message : String(err)}`);
+            }
+          }
+        })
+      );
+    }
+    await logAudit({
+      user: operator.name,
+      userEmail: operator.email,
+      action: "BROADCAST_SENT",
+      description: `${operator.name} sent a member broadcast "${subject}" to ${recipients.length} recipients (sent ${sent}, failed ${failed}${skippedNoEmail ? `, ${skippedNoEmail} skipped without email` : ""}) via Brevo.`
+    });
+    return ok({
+      success: true,
+      data: {
+        requested: memberIds.length,
+        matched: recipients.length,
+        sent,
+        failed,
+        skippedNoEmail,
+        notFound,
+        errors,
+        provider: "brevo"
+      },
+      message: failed === 0 ? `Broadcast delivered to ${sent} member${sent === 1 ? "" : "s"} via Brevo.` : `Broadcast finished: ${sent} sent, ${failed} failed. Check the error list before retrying.`
+    });
+  } catch (err) {
+    return errorResult(err);
+  }
+};
+
 // lib/backend/router.ts
 var routes = [
   // --- misc ---------------------------------------------------------------
@@ -7329,7 +7710,10 @@ var routes = [
   { segments: ["admin", "squad", "injuries"], handle: async (ctx) => ctx.method === "POST" ? createInjury(ctx) : listInjuries(ctx) },
   { segments: ["admin", "squad", "injuries", ":id"], handle: updateInjury },
   // --- executive summary (Phase D) ------------------------------------------
-  { segments: ["admin", "exec-summary"], handle: execSummary }
+  { segments: ["admin", "exec-summary"], handle: execSummary },
+  // --- member broadcasts (Brevo-only pipeline; see handlers/broadcast.ts) ----
+  { segments: ["admin", "broadcast", "preview"], handle: broadcastPreview },
+  { segments: ["admin", "broadcast", "send"], handle: broadcastSend }
 ];
 var safeDecode = (value) => {
   try {

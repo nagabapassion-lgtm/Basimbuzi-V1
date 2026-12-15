@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { CLUB_PRESET_IMAGES, resolveClubImageUrl } from '../assets/clubImages';
 import { DEFAULT_PUBLIC_SITE_CONTENT, publicSiteService } from '../services/publicSiteService';
-import { ClubFixture, ClubMerchItem, ClubNewsPost, NewsCategory, PublicSiteContent, SupporterInquiry } from '../types';
+import { ClubFixture, ClubMerchItem, ClubNewsPost, CommitteeMember, CommitteeSeat, NewsCategory, PublicSiteContent, SupporterInquiry } from '../types';
 import { openWhatsAppChat } from '../utils/whatsappReceipt';
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal';
 import {
   Calendar,
   CheckCircle2,
+  Crown,
   Edit3,
   ExternalLink,
   Globe,
@@ -24,6 +25,7 @@ import {
   Trophy,
   Upload,
   User as UserIcon,
+  UsersRound,
   Wallet
 } from 'lucide-react';
 
@@ -31,12 +33,12 @@ interface WebsiteCmsViewProps {
   onPreviewPublicSite?: () => void;
 }
 
-type CmsSection = 'news' | 'fixtures' | 'merch' | 'profile' | 'inquiries';
+type CmsSection = 'news' | 'committee' | 'fixtures' | 'merch' | 'profile' | 'inquiries';
 
 const NEWS_CATEGORIES: NewsCategory[] = ['Match Report', 'Club Notice', 'Community', 'Academy', 'Transfer'];
 
 const CMS_SECTION_STORAGE_KEY = 'scb_cms_active_section_v1';
-const VALID_CMS_SECTIONS: CmsSection[] = ['news', 'fixtures', 'merch', 'profile', 'inquiries'];
+const VALID_CMS_SECTIONS: CmsSection[] = ['news', 'committee', 'fixtures', 'merch', 'profile', 'inquiries'];
 
 export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicSite }) => {
   const { currentUser, userPermissions, users, addToast } = useApp();
@@ -78,6 +80,10 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
   // Fixture Editor Modal State
   const [editingFixture, setEditingFixture] = useState<ClubFixture | null>(null);
   const [isNewFixture, setIsNewFixture] = useState(false);
+
+  // Committee Editor Modal State
+  const [editingMember, setEditingMember] = useState<CommitteeMember | null>(null);
+  const [isNewMember, setIsNewMember] = useState(false);
 
   const operatorEmail = currentUser?.email || '';
 
@@ -237,6 +243,71 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
     await persistContent({ ...content, fixtures: nextFixtures }, 'Fixture removed');
   };
 
+  // --- Committee Actions ---
+  const SEAT_ORDER: Record<CommitteeSeat, number> = { PRESIDENT: 0, VICE_PRESIDENT: 1, MEMBER: 2 };
+
+  const handleOpenNewMember = () => {
+    setIsNewMember(true);
+    setEditingMember({
+      id: `com-${Date.now()}`,
+      name: '',
+      position: '',
+      seat: 'MEMBER',
+      photo: '',
+      bio: ''
+    });
+  };
+
+  const handleSaveMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingMember || !editingMember.name.trim()) return;
+
+    const seat: CommitteeSeat = editingMember.seat;
+    const memberToSave: CommitteeMember = {
+      ...editingMember,
+      name: editingMember.name.trim(),
+      position: editingMember.position.trim() || 'Committee Member',
+      photo: String(editingMember.photo || '').trim(),
+      bio: String(editingMember.bio || '').trim()
+    };
+
+    let nextCommittee = [...(content.committee || [])];
+    // Only one President and one Vice President: giving the seat to this
+    // member moves it away from whoever held it before (their position text
+    // stays unless it was the generic "President" / "Vice President" title).
+    if (seat === 'PRESIDENT' || seat === 'VICE_PRESIDENT') {
+      nextCommittee = nextCommittee.map(m =>
+        m.id !== memberToSave.id && m.seat === seat
+          ? {
+              ...m,
+              seat: 'MEMBER' as CommitteeSeat,
+              position:
+                m.position === 'President' || m.position === 'Vice President' ? 'Committee Member' : m.position
+            }
+          : m
+      );
+    }
+
+    if (isNewMember) {
+      nextCommittee.push(memberToSave);
+    } else {
+      nextCommittee = nextCommittee.map(m => (m.id === memberToSave.id ? memberToSave : m));
+    }
+
+    nextCommittee.sort((a, b) => (SEAT_ORDER[a.seat] ?? 2) - (SEAT_ORDER[b.seat] ?? 2));
+
+    setEditingMember(null);
+    await persistContent(
+      { ...content, committee: nextCommittee },
+      isNewMember ? 'Committee member added' : 'Committee member updated'
+    );
+  };
+
+  const handleDeleteMember = async (id: string) => {
+    const nextCommittee = (content.committee || []).filter(m => m.id !== id);
+    await persistContent({ ...content, committee: nextCommittee }, 'Committee member removed');
+  };
+
   // --- Merchandise Actions ---
   const handleUpdateMerchField = (id: string, patch: Partial<ClubMerchItem>) => {
     setContent(prev => ({
@@ -331,6 +402,7 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
       <div className="flex flex-wrap items-center gap-2 p-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-fit">
         {[
           { id: 'news' as CmsSection, label: `Club News (${content.news?.length || 0})`, icon: Newspaper },
+          { id: 'committee' as CmsSection, label: `Executive Committee (${content.committee?.length || 0})`, icon: UsersRound },
           { id: 'fixtures' as CmsSection, label: `Fixtures & Results (${content.fixtures?.length || 0})`, icon: Trophy },
           { id: 'merch' as CmsSection, label: `Merchandise Store (${content.merch?.length || 0})`, icon: ShoppingBag },
           { id: 'profile' as CmsSection, label: 'Hero, About & Fee Targets', icon: Sparkles },
@@ -453,6 +525,107 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* TAB 1b: EXECUTIVE COMMITTEE */}
+          {section === 'committee' && (
+            <div className="space-y-4">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6">
+                <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <UsersRound className="w-4 h-4 text-blue-600" />
+                  <span>Executive Committee Roster</span>
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  The President and Vice President appear as tap-through cards on the public About page; everyone listed
+                  here appears on the committee page at <span className="font-semibold">/committee</span>. Give exactly
+                  one member the President seat and one the Vice President seat.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  Committee Members ({(content.committee || []).length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleOpenNewMember}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl transition cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add Committee Member</span>
+                </button>
+              </div>
+
+              {(content.committee || []).length === 0 ? (
+                <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900">
+                  No committee members yet. Click &ldquo;Add Committee Member&rdquo; to publish the club leadership.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {(content.committee || []).map(member => (
+                    <div
+                      key={member.id}
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col gap-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        {member.photo ? (
+                          <img
+                            src={resolveClubImageUrl(member.photo, 'preset:supporters')}
+                            alt={member.name}
+                            referrerPolicy="no-referrer"
+                            className="w-12 h-12 object-cover rounded-full border border-slate-200 dark:border-slate-700 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-blue-700 to-indigo-600 text-white flex items-center justify-center text-sm font-extrabold shrink-0">
+                            {member.name.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{member.name}</div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{member.position}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                            member.seat === 'PRESIDENT'
+                              ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20'
+                              : member.seat === 'VICE_PRESIDENT'
+                                ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20'
+                                : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20'
+                          }`}
+                        >
+                          {member.seat === 'PRESIDENT' && <Crown className="w-3 h-3" />}
+                          {member.seat === 'PRESIDENT' ? 'President' : member.seat === 'VICE_PRESIDENT' ? 'Vice President' : 'Member'}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsNewMember(false);
+                              setEditingMember({ ...member });
+                            }}
+                            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                            title="Edit member"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMember(member.id)}
+                            disabled={isSaving}
+                            className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 cursor-pointer"
+                            title="Remove member"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -1280,6 +1453,137 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onPreviewPublicS
                 </button>
               </div>
           </ModalFooter>
+          </form>
+        </Modal>
+      )}
+
+      {/* Committee Member Editor Modal */}
+      {editingMember && (
+        <Modal
+          onClose={() => setEditingMember(null)}
+          title={isNewMember ? 'Add Committee Member' : 'Edit Committee Member'}
+          size="md"
+        >
+          <form onSubmit={handleSaveMember} className="flex flex-col flex-1 min-h-0">
+            <ModalBody className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingMember.name}
+                    onChange={e => setEditingMember({ ...editingMember, name: e.target.value })}
+                    placeholder="e.g. Happy Mwami"
+                    className="w-full px-3.5 py-2 text-sm rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Committee Seat</label>
+                  <select
+                    value={editingMember.seat}
+                    onChange={e => setEditingMember({ ...editingMember, seat: e.target.value as CommitteeSeat })}
+                    className="w-full px-3 py-2 text-sm rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  >
+                    <option value="PRESIDENT">President (About page card)</option>
+                    <option value="VICE_PRESIDENT">Vice President (About page card)</option>
+                    <option value="MEMBER">Committee Member (committee page)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Position / Title *</label>
+                <input
+                  type="text"
+                  required
+                  value={editingMember.position}
+                  onChange={e => setEditingMember({ ...editingMember, position: e.target.value })}
+                  placeholder="e.g. President, Treasurer, Head of Media"
+                  className="w-full px-3.5 py-2 text-sm rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Portrait Photo
+                  <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">— optional, shown as a circle</span>
+                </label>
+                <div className="flex flex-col sm:flex-row gap-3 items-start">
+                  {editingMember.photo ? (
+                    <img
+                      src={resolveClubImageUrl(editingMember.photo, 'preset:supporters')}
+                      alt="Portrait preview"
+                      className="w-16 h-16 object-cover rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-slate-400 shrink-0">
+                      <UserIcon className="w-6 h-6" />
+                    </div>
+                  )}
+                  <div className="flex-1 space-y-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer shrink-0">
+                      {uploadingTarget === 'committee-photo' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                      <span>{uploadingTarget === 'committee-photo' ? 'Uploading...' : 'Upload Portrait'}</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        className="hidden"
+                        disabled={uploadingTarget === 'committee-photo'}
+                        onChange={e => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          handleUploadPhoto('committee-photo', file, url =>
+                            setEditingMember(prev => (prev ? { ...prev, photo: url } : null))
+                          );
+                        }}
+                      />
+                    </label>
+                    {editingMember.photo && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingMember({ ...editingMember, photo: '' })}
+                        className="block text-xs font-semibold text-red-600 dark:text-red-400 cursor-pointer"
+                      >
+                        Remove photo
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Short Bio
+                  <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">— one or two lines (max 300 characters)</span>
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={300}
+                  value={editingMember.bio || ''}
+                  onChange={e => setEditingMember({ ...editingMember, bio: e.target.value })}
+                  placeholder="e.g. Leads the club's day-to-day operations and community programs."
+                  className="w-full px-3 py-2 text-sm rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+            </ModalBody>
+            <ModalFooter className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setEditingMember(null)}
+                className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="inline-flex items-center gap-1.5 px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl transition cursor-pointer disabled:opacity-60"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{isNewMember ? 'Add to Committee' : 'Save Changes'}</span>
+              </button>
+            </ModalFooter>
           </form>
         </Modal>
       )}

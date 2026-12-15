@@ -68,7 +68,7 @@ configured the app falls back to on-screen devCodes.
    nothing until you re-run `npm run build` (or the esbuild command in
    `package.json`). A push with stale/missing `api/router.js` is a broken
    deployment. After building, smoke-test locally:
-   `node scripts/test-generated-router.js` (9/9 must pass).
+   `node scripts/test-generated-router.js` (14/14 must pass).
 2. **Never call `signInWithPassword` on the shared `getDb()` client.** supabase-js
    keeps the user session in memory and every later table query would be sent
    with the user's token (role `authenticated` → permission denied). This
@@ -227,40 +227,110 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
-### 2026-12-14 d — Merchandise ordering now opens on member sign-in and allows numbers 15–99
-- Did: changed the merchandise order modal to select the "I'm a member" tab
-  first and show it before the guest option; closing/reopening the modal
-  resets to the member tab. Updated frontend and backend shirt-number
-  validation to accept 15–99 only, while still allowing an empty optional
-  number. Updated the placeholder and focused merch validation test.
-- Why: owner asked for member ordering to be the primary option and for shirt
-  numbers to start at 15.
-- Verified: `npm test` passed 82/82; `npm run build` passed and rebuilt
-  `api/router.js` + source map; generated-router smoke test passed 11/11;
-  `git diff --check` passed. `npm run lint` remains blocked by the
-  pre-existing parked `security-hardening.test.ts` import of the missing
-  `lib/backend/rate-limit` module.
-- Deploy: no database migration or environment-variable change is required;
-  rebuild and commit `api/router.js` before deploying.
-- Next: verify the deployed merchandise modal opens on "I'm a member" and
-  rejects shirt numbers below 15.
+### 2026-12-15 — Executive committee pages + Brevo member broadcasts (branch work, owner request)
+- Did (ALL built on the owner's "cool features" brief — deployed via a GitHub
+  Desktop branch `cool-features`, see DEPLOY-NOTES.txt):
+  **1) Executive committee** — new `CommitteeMember`/`CommitteeSeat`
+  (`PRESIDENT|VICE_PRESIDENT|MEMBER`) stored in `site_content.content.committee`
+  (no DB migration). Backend: defaults + `normalizeSiteShape` + sanitizer
+  (max 40 members, name/position/photo/bio sanitized, seat allow-list) in
+  `lib/backend/handlers/publicSite.ts`; edited by `canManageWebsite` staff
+  (CMS manager = Media Desk) via the existing POST /api/public-site flow.
+  Public: About page shows President/VP tap-through cards (hidden until
+  content exists) → new standalone page `/committee` (CommitteePage.tsx,
+  route in PublicSiteView.tsx) shows ONLY the roster — owner requirement.
+  CMS: new "Executive Committee" tab in WebsiteCmsView.tsx (list, add/edit
+  modal with portrait upload + seat select enforcing one President/one VP,
+  short bio).
+  **2) Brevo member broadcasts** — new permission `canBroadcastMessages`
+  (defaults: OWNER true, everyone else false; granted per user in the
+  Administrators tab checkboxes; mirrored in lib/backend/permissions.ts),
+  new ActiveTab `broadcast` + sidebar entry gated by it, new BroadcastView
+  (compose: subject + markdown-lite body with toolbar, 4 accent themes,
+  optional "Dear <first name>," greeting + `{{name}}` token, optional CTA
+  button, LIVE preview rendered by the SAME renderer as the backend;
+  recipients: quick filters (dues/gender/profile/country/school chips) +
+  manual pick with search; server-verified count via preview endpoint).
+  Backend: `lib/backend/handlers/broadcast.ts` — POST
+  `admin/broadcast/preview` + `admin/broadcast/send` (route table additions).
+  Recipients re-resolved server-side from member IDs (UI counts can't
+  drift), members without a plausible email skipped + counted, deduped by
+  email, cap 120/send, chunked concurrency 8, ONE email per recipient via
+  `sendBrevoEmail` — deliberately NOT `sendViaAnyProvider`: broadcasts are
+  Brevo-only, all existing email (receipts/OTP/invites/merch) keeps
+  Apps-Script-first + Brevo fallback. No BREVO_API_KEY → clean 503 telling
+  the operator broadcasts need Brevo. Audited as BROADCAST_SENT.
+  New shared renderer `src/utils/broadcastMarkdown.ts` (pure; imported by
+  BOTH BroadcastView preview and `lib/backend/broadcastEmail.ts` — escapes
+  HTML first, https-only links, javascript: never becomes an href).
+- Verified: `npx tsc --noEmit` clean (only the parked/security-hardening
+  pre-existing error); `npm test` 81/81;
+  `npx tsx scripts/test-broadcast-and-committee.ts` 14/14 (markdown,
+  security escaping, personalization, CTA guard, accents, plain-text twin);
+  `node scripts/test-generated-router.js` 14/14 (NEW checks 12–14:
+  broadcast endpoints 401-guarded without a token, public-site payload
+  carries `committee: []`). SMOKE-TEST GOTCHA discovered: postgrest-js
+  2.119.2 retries rejected fetches 3× with 1s/2s/4s backoff ≈ 7s per call,
+  which blew the hermetic run's 8.5s safety net (public-site awaits two DB
+  calls sequentially). The smoke test now stubs `globalThis.fetch` with an
+  immediate NON-retryable HTTP 404 Response — production retry behavior
+  (good for transient PostgREST 503s) untouched in db.ts. `npm run build`
+  regenerated api/router.js (337.5 kb).
+- Deploy: zip `basimbuzi-committee-broadcast.zip` → owner creates branch
+  `cool-features` in GitHub Desktop → extract → commit → push → test on the
+  Vercel preview → merge to main when happy (full steps in DEPLOY-NOTES.txt).
+  No DB changes, no new env vars.
+- Next: verify production after merge (committee page live, test broadcast
+  to self); consider a broadcast history panel if the owner wants to review
+  past sends (currently audit-log only); pending: confirmation that the
+  2026-12-14 b fix zip was pushed (production /news status recheck).
 
-### 2026-12-14 c — OTP and signup links now remain valid for 24 hours
-- Did: changed OTP validity from 10 minutes to 24 hours; changed staff
-  password/setup links and member profile signup links from 72/48 hours to
-  24 hours. Updated the OTP email copy, password-link UI, staff invite UI,
-  backend contract, migration comments, and focused expiry tests.
-- Why: owner asked for a consistent 24-hour validity window for OTPs and
-  signup links.
-- Verified: `npm test` passed 82/82; `npm run build` passed and rebuilt
-  `api/router.js` + source map; generated-router smoke test passed 11/11;
-  `git diff --check` passed. `npm run lint` remains blocked by the pre-existing
-  parked `security-hardening.test.ts` import of the missing
-  `lib/backend/rate-limit` module.
-- Deploy: no database migration or environment-variable change is required;
-  rebuild and commit `api/router.js` before deploying.
-- Next: verify the deployed OTP email and both signup-link flows still expire
-  after 24 hours.
+### 2026-12-15 b — LIVE FIX: broadcast send failed with "column members.member_id does not exist"
+- Symptom: on the owner's branch PREVIEW (they pushed the committee-broadcast
+  zip to a branch), a real broadcast failed in Review & send with
+  "Broadcast not sent — column members.member_id does not exist" (Back to
+  review). Verify-on-server would fail identically (same code path).
+- Root cause: `resolveRecipients()` in `lib/backend/handlers/broadcast.ts`
+  selected `id, member_id, name, email` from `public.members`, but in this
+  schema the member code IS `members.id` (SB-M001 / PAYER-0001) — there is NO
+  `member_id` column on members (that name belongs to OTHER tables:
+  transactions, merch orders, squad rosters, profile submissions). Postgres
+  rejects the whole select → every preview/send failed. All hermetic tests
+  passed because they mock the DB and never hit real Postgres. LESSON: every
+  new `.select('...')` column list must be cross-checked against
+  supabase/schema.sql before shipping.
+- Did: select is now `id, name, email` (all the broadcast needs; the
+  composer sends `m.id || m.memberId` and API member objects carry
+  `id` = row.id, so resolution still matches). Added regression test #15 in
+  scripts/test-broadcast-and-committee.ts: parses the public.members block of
+  supabase/schema.sql and FAILS if any column named in the handler's members
+  `.select(...)` is not a real column. `npm run build` regenerated
+  api/router.js (337.4 kb); the string `id, member_id, name, email` no longer
+  exists in the bundle. Tests: router 14/14, broadcast+committee 15/15,
+  share-card suite all green, tsc clean except the known parked
+  security-hardening error.
+- Deploy: zip `basimbuzi-broadcast-db-fix.zip` (7 files incl. notes) → extract over the
+  repo on the SAME branch, commit, push — Vercel rebuilds the branch preview;
+  retry the broadcast there. No SQL, no env vars.
+- Also in this zip (owner asked about the "Dear Aisha," in the composer):
+  the live preview used a hardcoded SAMPLE name; now it greets the FIRST
+  SELECTED recipient by their real first name (sample 'Aisha' only while
+  nothing is selected) and `{{name}}` body tokens are substituted in the
+  preview exactly like buildBroadcastEmail does (firstName || 'member').
+  Change is preview-only (BroadcastView.tsx); sent emails were already
+  correct.
+- Also in this zip: BROKEN CREST FIX. First real broadcast delivered (owner
+  screenshot) but the crest image was broken: settings.logoUrl is '/logo.png'
+  (RELATIVE) and broadcastEmail used it as-is — email clients have no site
+  context. Fix: crest now goes through resolveShareImageUrl(env.PUBLIC_SITE_URL,
+  logoUrl) (the WhatsApp-card helper; fallback stays /logo-email.png when no
+  logo set). Production https://www.scbasimbuzi.site/logo.png verified 200 via
+  curl. Regression test 16 (relative → absolute, absolute untouched, fallback).
+  SENDER not code-fixable: Brevo rewrote From to sc.basimbuzi1925@13026249.brevosend.com
+  because the gmail sender is unverified — owner instructed to verify the
+  sender in Brevo (Senders & Domains) and set the Google account profile
+  photo for the Gmail avatar; Unsubscribe header is Gmail bulk-sender
+  compliance, keep. Tests now 16/16 + router 14/14 + share-card green.
 
 ### 2026-12-14 b — FIX: middleware.ts broke every /news/:id page (500) + WhatsApp showed the link twice
 - Symptom: after deploying the article-photos zip, EVERY /news/:id page

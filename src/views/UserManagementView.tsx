@@ -899,6 +899,16 @@ export const UserManagementView: React.FC = () => {
                     />
                     <span>Can View Executive Summary (President / Vice President)</span>
                   </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(permissions.canBroadcastMessages)}
+                      onChange={(e) => setPermissions(p => ({ ...p, canBroadcastMessages: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Broadcast Messages to Members via Email (Brevo)</span>
+                  </label>
                 </div>
               </div>
               </>
@@ -1172,6 +1182,17 @@ export const UserManagementView: React.FC = () => {
                     />
                     <span>Can View Executive Summary (President / Vice President)</span>
                   </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editPermissions.canBroadcastMessages)}
+                      disabled={editingUser.role === 'OWNER'}
+                      onChange={(e) => setEditPermissions(p => ({ ...p, canBroadcastMessages: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Broadcast Messages to Members via Email (Brevo)</span>
+                  </label>
                 </div>
               </div>
 
@@ -1228,7 +1249,7 @@ export const UserManagementView: React.FC = () => {
 
               {!inviteResult ? (
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Emails {inviteUser.email} a private, single-use link (valid 24 hours) to choose their own
+                  Emails {inviteUser.email} a private, single-use link (valid 72 hours) to choose their own
                   password. You never see the password. Sending a new link invalidates any previous one.
                 </p>
               ) : (

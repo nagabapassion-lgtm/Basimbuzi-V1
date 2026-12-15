@@ -123,6 +123,10 @@ const DEFAULT_PUBLIC_SITE = {
       inStock: true
     }
   ],
+  // Executive committee roster — filled in by the CMS manager (Media Desk)
+  // exactly like news; the public About page shows the president / vice
+  // president cards and /committee lists everyone. Empty until edited.
+  committee: [],
   merchPaymentInfo: ''
 };
 
@@ -131,7 +135,8 @@ const normalizeSiteShape = (parsed: any) => ({
   ...parsed,
   news: Array.isArray(parsed?.news) ? parsed.news : DEFAULT_PUBLIC_SITE.news,
   fixtures: Array.isArray(parsed?.fixtures) ? parsed.fixtures : DEFAULT_PUBLIC_SITE.fixtures,
-  merch: Array.isArray(parsed?.merch) ? parsed.merch : DEFAULT_PUBLIC_SITE.merch
+  merch: Array.isArray(parsed?.merch) ? parsed.merch : DEFAULT_PUBLIC_SITE.merch,
+  committee: Array.isArray(parsed?.committee) ? parsed.committee : []
 });
 
 // Exported for the local/dev news share-card injection in server.ts.
@@ -264,6 +269,23 @@ export const savePublicSite = async (ctx: HandlerCtx): Promise<HandlerResult> =>
     // Payment instructions shown on the merch order form (MoMo/bank details).
     const merchPaymentInfo = String(incoming.merchPaymentInfo ?? DEFAULT_PUBLIC_SITE.merchPaymentInfo).trim().slice(0, 600);
 
+    // Executive committee roster. Seat drives the two feature cards on the
+    // About page; the roster itself is displayed on /committee.
+    const ALLOWED_SEATS = new Set(['PRESIDENT', 'VICE_PRESIDENT', 'MEMBER']);
+    const sanitizedCommittee = Array.isArray(incoming.committee)
+      ? incoming.committee
+          .slice(0, 40)
+          .map((m: any, idx: number) => ({
+            id: String(m?.id || `com-${Date.now()}-${idx}`).slice(0, 64),
+            name: String(m?.name || '').trim().slice(0, 80),
+            position: String(m?.position || 'Committee Member').trim().slice(0, 60) || 'Committee Member',
+            seat: ALLOWED_SEATS.has(m?.seat) ? m.seat : 'MEMBER',
+            photo: sanitizeMediaUrl(m?.photo, ''),
+            bio: String(m?.bio || '').trim().slice(0, 300)
+          }))
+          .filter((m: any) => m.name)
+      : [];
+
     const sanitizedContent = {
       heroHeadline: String(incoming.heroHeadline || DEFAULT_PUBLIC_SITE.heroHeadline).trim().slice(0, 180),
       heroSubheadline: String(incoming.heroSubheadline || DEFAULT_PUBLIC_SITE.heroSubheadline).trim().slice(0, 450),
@@ -278,6 +300,7 @@ export const savePublicSite = async (ctx: HandlerCtx): Promise<HandlerResult> =>
       news: sanitizedNews,
       fixtures: normalizedFixtures,
       merch: sanitizedMerch,
+      committee: sanitizedCommittee,
       merchPaymentInfo,
       updatedAt: new Date().toISOString(),
       updatedBy: operator.email

@@ -15,6 +15,8 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canManageUsers: true,
         canEditSettings: true,
         canManageWebsite: true,
+        // Broadcast is granted per user; the OWNER always has it.
+        canBroadcastMessages: true,
         canEditMembers: true,
         canApproveMerchPayments: true,
         canFulfilMerch: true,

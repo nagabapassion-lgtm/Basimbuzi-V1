@@ -38,7 +38,7 @@ export const db = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, 
 - Staff login issues a `kind:'staff'` token (12h expiry) containing sub=email, role, name.
 - Member login issues a `kind:'member'` token (12h) containing sub=email, memberId, name.
 - Responses: `{ success: true, authorized: true, user: <User-shaped, NO password>, token }`.
-- OTP codes: 6 digits, sha256(code + SESSION_SECRET salt) stored in `otp_codes`, 24-hour expiry, max 5 verify attempts (increment attempts, reject when exceeded), 30s resend rate-limit. With Brevo configured (BREVO_API_KEY set) the SEND endpoints email the code and return NO code in the response; without Brevo they RETURN the code in the response (`data.code` / `devCode` field — preserve whatever field name `server.ts` used so the UI keeps showing it).
+- OTP codes: 6 digits, sha256(code + SESSION_SECRET salt) stored in `otp_codes`, 10 min expiry, max 5 verify attempts (increment attempts, reject when exceeded), 30s resend rate-limit. With Brevo configured (BREVO_API_KEY set) the SEND endpoints email the code and return NO code in the response; without Brevo they RETURN the code in the response (`data.code` / `devCode` field — preserve whatever field name `server.ts` used so the UI keeps showing it).
 
 ## Routes to implement (exact paths & response shapes — the browser client depends on them)
 
@@ -77,7 +77,7 @@ export const db = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, 
 - `POST /api/admin/members` (staff token; canEditMembers) `{member}` → upsert by id (or match by canonical name if server.ts did) → recompute that member's derived totals → `{success, data: member}`.
 - `POST /api/admin/members/import-csv` (staff token; canEditMembers) `{csvText}` → port server.ts CSV parsing/upsert + summary → `{success, data:{addedCount, updatedCount, summary}}`.
 - `POST /api/admin/members/merge` (staff token; canEditMembers) `{primaryMemberId, duplicateMemberIds}` → sum totals into primary, re-point transactions.member_id, delete duplicates → `{success}`.
-- `POST /api/admin/members/:id/claim-link` (staff token; canEditMembers) → generate 32-hex token, store on member row (claim_token, claim_token_expires_at = +24h) → `{success, data:{token, expiresAt, memberName}}`.
+- `POST /api/admin/members/:id/claim-link` (staff token; canEditMembers) → generate 32-hex token, store on member row (claim_token, claim_token_expires_at = +48h) → `{success, data:{token, expiresAt, memberName}}`.
 - `POST /api/admin/members/submissions/:submissionId/review` (staff token; canEditMembers) `{decision:'APPROVE'|'REJECT', reviewNotes}` → APPROVE applies submitted profile onto member (like server.ts) → `{success, data: submission}`.
 - `POST /api/admin/members/reconcile-ledger` (staff token; canEditMembers) → recompute all members' derived payment columns from transactions + write reconciliation summary → `{success, data: ReconciliationSummary}`.
 
@@ -88,6 +88,10 @@ export const db = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, 
 - `POST /api/public-inquiries` (NO auth) `{fullName, phone, email, interest, message}` → insert uuid → `{success:true}`.
 - `GET /api/public-inquiries` (staff token; canManageWebsite) → `{success, data: SupporterInquiry[]}`.
 - `PATCH /api/public-inquiries/:id` (staff token; canManageWebsite) `{status}` → update → `{success, data}`.
+
+### Member broadcasts (Brevo-only pipeline — see handlers/broadcast.ts)
+- `POST /api/admin/broadcast/preview` (staff token; role OWNER or permissions.canBroadcastMessages) `{memberIds: string[]}` → resolve IDs against `members`, drop rows without a plausible email (counted as `skippedNoEmail`), dedupe by email, cap 120 → `{success, data:{count, skippedNoEmail, notFound, recipients:[{name,email}]}}`.
+- `POST /api/admin/broadcast/send` (same permission) `{subject≤150, body≤8000 (markdown-lite), accent 'blue'|'navy'|'green'|'red', greetByName?, ctaText?, ctaUrl? (http(s) only), memberIds}` → one `sendBrevoEmail` per recipient (NEVER sendViaAnyProvider — broadcasts are Brevo-forced; every other email keeps the Apps Script→Brevo fallback route), chunked concurrency 8, cap 120 → `{success, data:{requested, matched, sent, failed, skippedNoEmail, notFound, errors[], provider:'brevo'}, message}`. Audited `BROADCAST_SENT`. BREVO_API_KEY missing → 503.
 
 ### Member portal (port server.ts logic 3119–4025 faithfully)
 - `POST /api/me/send-code` `{email}` → same rules as server.ts (placeholder-email rejection, 30s rate limit, registered-member lookup incl. pending-submission messaging, member OTP in otp_codes with purpose MEMBER_LOGIN) → same response shapes as server.ts (devCode/code only when Brevo is NOT configured; with Brevo the code is emailed and omitted from the response).
