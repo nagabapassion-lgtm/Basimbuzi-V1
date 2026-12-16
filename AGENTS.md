@@ -227,6 +227,47 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
+### 2026-12-16 c — Moved the executive committee link below leadership cards
+- Did: replaced the “Tap a leader…” helper copy on About with a
+  “Meet the full executive committee” link and right arrow below both cards.
+  The cards remain clickable, and the link uses the existing in-app navigation.
+- Why: the owner wanted the full-roster link below the President and Vice
+  President cards.
+- Verified: `npm.cmd test` passed 82/82; `npm.cmd run build` passed; generated
+  router smoke checks passed 14/14; browser confirmed the link opens
+  `/committee`; `git diff --check` passed. `npm.cmd run lint` still reports
+  the known unrelated missing `../lib/backend/rate-limit` import in
+  `parked/security-hardening.test.ts`.
+- Deploy: frontend-only; no database or environment changes.
+- Next: review the updated About preview.
+
+### 2026-12-16 b — Matched About leadership cards to the portrait layout
+- Did: extracted the shared portrait-card UI into
+  `src/components/CommitteePortraitCard.tsx` and used it on both `/about` and
+  `/committee`. About now shows the President and Vice President in a
+  two-column row at all viewport widths; their short cards omit bios.
+- Why: the owner asked for the About page to use the same visual treatment and
+  keep both leaders side by side.
+- Verified: `npm.cmd test` passed 82/82; `npm.cmd run build` passed; generated
+  router smoke checks passed 14/14; `git diff --check` passed. `npm.cmd run
+  lint` still reports the known unrelated missing `../lib/backend/rate-limit`
+  import in `parked/security-hardening.test.ts`.
+- Deploy: frontend-only; no database or environment changes.
+- Next: review the paired leadership cards with real committee entries/photos.
+
+### 2026-12-16 — Restyled executive committee roster as portrait cards
+- Did: redesigned the `/committee` roster cards in
+  `src/views/public/CommitteePage.tsx` with a large rounded portrait panel,
+  initials fallback, and member name/position below it. Leadership cards
+  remain emphasized; committee members use a responsive multi-column grid.
+- Why: the owner shared a rough sketch of the desired committee-card layout.
+- Verified: `npm.cmd test` passed 82/82; `npm.cmd run build` passed; generated
+  router smoke checks passed 14/14; `git diff --check` passed. `npm.cmd run
+  lint` still reports the known unrelated missing `../lib/backend/rate-limit`
+  import in `parked/security-hardening.test.ts`.
+- Deploy: frontend-only; no database or environment changes.
+- Next: review the updated cards with real committee entries/photos.
+
 ### 2026-12-15 — Executive committee pages + Brevo member broadcasts (branch work, owner request)
 - Did (ALL built on the owner's "cool features" brief — deployed via a GitHub
   Desktop branch `cool-features`, see DEPLOY-NOTES.txt):

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { CheckCircle2, ChevronRight, Mail, MapPin, Phone } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Mail, MapPin, Phone } from 'lucide-react';
+import { CommitteePortraitCard } from '../../components/CommitteePortraitCard';
 import { PublicOrgProfile, publicSiteService } from '../../services/publicSiteService';
 import { CommitteeMember, SupporterInquiry } from '../../types';
 
@@ -9,16 +10,9 @@ interface AboutPageProps {
   aboutText: string;
   organization: PublicOrgProfile;
   committee: CommitteeMember[];
-  /** Tapping a president / vice president card opens the committee page. */
+  /** Opens the full committee page from a leadership card or link. */
   onOpenCommittee: () => void;
 }
-
-const initialsAvatar = (name: string): string => {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.charAt(0) || '';
-  const second = parts.length > 1 ? parts[parts.length - 1].charAt(0) : '';
-  return `${first}${second}`.toUpperCase() || '?';
-};
 
 export const AboutPage: React.FC<AboutPageProps> = ({
   clubName,
@@ -108,40 +102,28 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           <h2 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white mt-1">
             Club Leadership
           </h2>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-            Tap a leader to meet the full executive committee.
-          </p>
-          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-5">
             {leadershipCards.map(member => (
-              <button
+              <CommitteePortraitCard
                 key={member.id}
-                type="button"
+                member={member}
+                featured
                 onClick={onOpenCommittee}
-                className="group text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex items-center gap-4 hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md transition-all cursor-pointer"
-              >
-                {member.photo ? (
-                  <img
-                    src={member.photo}
-                    alt={member.name}
-                    referrerPolicy="no-referrer"
-                    className="w-16 h-16 shrink-0 object-cover rounded-full border-2 border-blue-100 dark:border-blue-900/60"
-                  />
-                ) : (
-                  <div className="w-16 h-16 shrink-0 rounded-full border-2 border-blue-100 dark:border-blue-900/60 bg-gradient-to-tr from-blue-700 to-indigo-600 text-white flex items-center justify-center text-lg font-extrabold">
-                    {initialsAvatar(member.name)}
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="text-base font-bold text-slate-950 dark:text-white truncate">{member.name}</div>
-                  <div className="text-xs font-bold text-blue-700 dark:text-blue-400 mt-0.5">{member.position}</div>
-                  {member.bio && (
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{member.bio}</div>
-                  )}
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-blue-700 dark:group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all shrink-0" />
-              </button>
+                showBio={false}
+              />
             ))}
           </div>
+          <a
+            href="/committee"
+            onClick={event => {
+              event.preventDefault();
+              onOpenCommittee();
+            }}
+            className="group mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors"
+          >
+            Meet the full executive committee
+            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+          </a>
         </section>
       )}
 
