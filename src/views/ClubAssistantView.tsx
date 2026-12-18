@@ -108,7 +108,7 @@ export const ClubAssistantView: React.FC = () => {
           <span>
             Safety rails: read-only by design (no write path exists), staff sign-in details and
             member claim tokens are never included, answers come only from the stored snapshot,
-            soft limit of 30 questions per day. AI answers can be wrong — double-check important
+            soft limit of 15 questions per day. AI answers can be wrong — double-check important
             numbers in the ledger.
           </span>
         </div>

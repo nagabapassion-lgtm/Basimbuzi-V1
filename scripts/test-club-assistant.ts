@@ -14,6 +14,11 @@ import {
   buildAssistantPrompt,
   checkAiDailyCap,
   recordAiUsage,
+  describeEmptyGeminiAnswer,
+  scoreGeminiModelName,
+  pickGeminiModelsFromList,
+  unusableGeminiModelName,
+  GEMINI_MODEL_CHAIN,
   AI_DAILY_LIMIT
 } from '../lib/backend/handlers/ai';
 
@@ -139,6 +144,58 @@ check('10. staff secrets and member claim tokens are never selected', () => {
     assert.ok(!sel.includes('password'), 'assistant must never touch passwords');
     assert.ok(!sel.includes('token'), 'no token columns may be selected');
   }
+});
+
+// --- Model selection (the 2026-12-18 gemini-2.5-flash 404 lesson) -----------
+check('11. daily cap stays under Google free-tier RPD (20/day, owner quota table)', () => {
+  assert.ok(AI_DAILY_LIMIT > 0 && AI_DAILY_LIMIT <= 18, `AI_DAILY_LIMIT ${AI_DAILY_LIMIT} too high for the ~20/day free tier`);
+});
+
+check('12. model scoring prefers newest non-preview flash and rejects junk', () => {
+  const s = scoreGeminiModelName;
+  assert.ok(s('models/gemini-3-flash') > s('models/gemini-2.5-flash-lite'), 'gemini-3-flash must beat 2.5-flash-lite');
+  assert.ok(s('gemini-3-flash') > s('gemini-3-flash-preview'), 'GA model must beat preview variant');
+  assert.ok(s('gemini-2.5-flash-lite') > s('gemini-3.1-pro'), 'free flash-lite must beat paid-only pro');
+  assert.ok(s('gemini-3.5-flash') > s('gemini-3-flash'), 'newer generation scores higher');
+  assert.equal(s('models/gemma-4-31b'), -1, 'gemma must never be picked');
+  assert.equal(s('models/gemini-2.5-flash-tts'), -1, 'tts must never be picked');
+  assert.equal(s('models/gemini-2.5-flash-image-preview'), -1, 'image must never be picked');
+  assert.equal(s('models/gemini-embedding-001'), -1, 'embedding must never be picked');
+  assert.equal(s('models/gemini-transcribe-live-1'), -1, 'live must never be picked');
+  assert.equal(s(''), -1, 'empty name rejected');
+  assert.equal(s('totally-not-a-gemini-model'), -1, 'non-gemini rejected');
+});
+
+check('13. pickGeminiModelsFromList filters, sorts and strips the models/ prefix', () => {
+  const payload = {
+    models: [
+      { name: 'models/gemini-3.1-pro', supportedGenerationMethods: ['generateContent', 'countTokens'] },
+      { name: 'models/gemini-3-flash', supportedGenerationMethods: ['generateContent', 'countTokens'] },
+      { name: 'models/gemini-2.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-2.5-flash-tts', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-embedding-001', supportedGenerationMethods: ['embedContent'] },
+      { name: 'models/gemma-4-31b', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-transcribe-live-1', supportedGenerationMethods: ['BidiGenerateContent'] }
+    ]
+  };
+  const out = pickGeminiModelsFromList(payload);
+  assert.deepEqual(out, ['gemini-3-flash', 'gemini-2.5-flash-lite', 'gemini-3.1-pro']);
+});
+
+check('14. static fallback chain is sane and starts with a current model', () => {
+  assert.ok(GEMINI_MODEL_CHAIN.length >= 3, 'chain must have several entries');
+  assert.equal(scoreGeminiModelName(GEMINI_MODEL_CHAIN[0]) > 0, true, 'first chain entry must be usable');
+  assert.equal(new Set(GEMINI_MODEL_CHAIN).size, GEMINI_MODEL_CHAIN.length, 'chain must not repeat models');
+  for (const m of GEMINI_MODEL_CHAIN) {
+    assert.equal(unusableGeminiModelName(m), false, `chain entry ${m} must be a text model`);
+  }
+});
+
+check('15. empty Gemini answers map to friendly, specific messages', () => {
+  assert.match(describeEmptyGeminiAnswer({ promptFeedback: { blockReason: 'SAFETY' } }), /blocked this question/);
+  assert.match(describeEmptyGeminiAnswer({ candidates: [{ finishReason: 'MAX_TOKENS' }] }), /cut off/);
+  assert.match(describeEmptyGeminiAnswer({ candidates: [{ finishReason: 'SAFETY' }] }), /blocked this answer/);
+  assert.match(describeEmptyGeminiAnswer({}), /empty answer/);
 });
 
 console.log(`\n${passed}/${passed + failed} club assistant checks passed.`);

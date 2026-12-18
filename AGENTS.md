@@ -299,10 +299,13 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
   (system instruction forbids edits/fabrication, UGX formatting, ≤300 words)
   → answer back. NO grounding (club data only in Phase A). NO write path.
   NEVER selects app_users / claim_token / password (unit-tested). Audit entry
-  AI_ASSISTANT_QUERY per question. Soft daily cap 30/user (in-memory,
-  best-effort; Gemini 429 → friendly message). Key/model: env GEMINI_API_KEY
-  + GEMINI_MODEL (default gemini-2.5-flash, verified current via web search;
-  free-tier RPD varies 25-1500 by model — handled via friendly 429s).
+  AI_ASSISTANT_QUERY per question. Soft daily cap 15/user (Google free tier is
+  ~20 generateContent RPD on flash models per the owner's 2026-12-18 AI Studio
+  quota table). Model picked automatically per key: ListModels discovery
+  (cached ~6h) scored by scoreGeminiModelName (newest non-preview flash wins;
+  tts/image/embedding/live/gemma/pro filtered) + GEMINI_MODEL_CHAIN fallback +
+  per-candidate 404 skip. Lesson 2026-12-18: hardcoded gemini-2.5-flash 404'd
+  for new keys after Google retired it. GEMINI_MODEL env = optional override.
 - Frontend: `canUseAiAssistant` permission (src/types.ts UserPermissions +
   both getDefaultPermissions mirrors, backend permissions.ts), ActiveTab
   'assistant', Sidebar tab (Sparkles icon, assistantOnly gate), App case,

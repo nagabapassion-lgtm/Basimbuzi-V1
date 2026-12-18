@@ -42,13 +42,16 @@ export const env = {
   // (aistudio.google.com) and stores it in Vercel as GEMINI_API_KEY (enable it
   // for BOTH Production and Preview). When absent, the Club Assistant tab
   // answers with a polite "not configured yet" message and NOTHING else in
-  // the app changes. GEMINI_MODEL defaults to a stable flash model and can be
-  // overridden in Vercel if Google renames/retires it.
+  // the app changes. GEMINI_MODEL is an OPTIONAL override — when unset, the
+  // assistant asks Google which models the key can actually use and picks the
+  // best available flash model itself (lesson of 2026-12-18: gemini-2.5-flash
+  // was retired by Google and new API keys got HTTP 404, so a hardcoded
+  // default silently breaks whenever Google renames or retires a model).
   get GEMINI_API_KEY(): string {
     return clean(process.env.GEMINI_API_KEY);
   },
   get GEMINI_MODEL(): string {
-    return clean(process.env.GEMINI_MODEL) || 'gemini-2.5-flash';
+    return clean(process.env.GEMINI_MODEL);
   },
 
   // --- Email provider selection ---
