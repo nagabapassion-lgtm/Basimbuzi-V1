@@ -285,6 +285,32 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
   past sends (currently audit-log only); pending: confirmation that the
   2026-12-14 b fix zip was pushed (production /news status recheck).
 
+### 2026-12-19 — AI answer timeout raised 40s→90s + sidebar first-tap bounce fixed (owner reports)
+- Owner: "time is still not enough" (screenshot = the 504 'did not respond in
+  time' message) and "for the two latest features (assistant and broadcast),
+  their sidebar tabs don't work on the 1st tap — works on the 2nd try".
+- Timeout root cause: THREE stacked ceilings — vercel.json maxDuration 60s,
+  vercel-entry AI wrapper 55s, ai.ts Gemini clock 40s. Gemini 3 thinking +
+  free-tier queuing legitimately exceed 40s. Raised to a consistent chain:
+  Gemini GEMINI_TIMEOUT_MS 90s (now exported) < AI_INVOCATION_TIMEOUT_MS
+  105s < vercel.json maxDuration 120s (validated against the official Vercel
+  schema; Vercel Fluid default allows up to 300s, so 120s is safe on Hobby).
+  ClubAssistantView got a "may take up to ~1.5 minutes" waiting note.
+- First-tap root cause: TAB_HASH_MAP (AppContext) had NO 'broadcast'/'assistant'
+  entries → setActiveTab wrote #/assistant, the hashchange handler read it
+  back, did not recognize it, and reset the tab to dashboard (bounce); second
+  tap worked only because the hash was already set and no hashchange fired.
+  Fix: map + getTabFromHash moved to NEW src/tabHash.ts with broadcast/
+  broadcasts/messages → broadcast, assistant/ai → assistant (also fixes
+  browser refresh on those tabs). Regression guards added to
+  scripts/test-club-assistant.ts: check 16 (timeout chain 10s margins) and
+  check 17 (every ActiveTab value must exist in TAB_HASH_MAP) — now 17/17.
+- Files: src/tabHash.ts (NEW), src/context/AppContext.tsx, lib/backend/
+  handlers/ai.ts, lib/backend/vercel-entry.ts, vercel.json, src/views/
+  ClubAssistantView.tsx, scripts/test-club-assistant.ts, api/router.js(+map).
+  Suites: assistant 17/17, smoke 15/15, broadcast 16/16, share-card green,
+  tsc only the known parked error. Deploy: zip `basimbuzi-timeout-tabs-fix.zip`.
+
 ### 2026-12-18 — Club Assistant Phase A: READ-ONLY Gemini AI (owner request, planned then approved same day)
 - Owner confirmed scope: Phase A ONLY (social-media studio = Phase B, deferred);
   permission owner-only at first, grantable per user; the assistant may see

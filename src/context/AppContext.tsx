@@ -18,6 +18,9 @@ import {
 } from '../types';
 import { api, SYSTEM_OWNER_EMAIL } from '../services/api';
 import { HARDCODED_LOGO_URL } from '../assets/brandLogo';
+import { TAB_HASH_MAP, getTabFromHash } from '../tabHash';
+
+export { TAB_HASH_MAP, getTabFromHash };
 
 export interface ToastMessage {
   id: string;
@@ -111,43 +114,9 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 const AUTH_STORAGE_KEY = 'sc_basimbuzi_active_user_email_v2';
 const THEME_STORAGE_KEY = 'sc_basimbuzi_theme';
 
-const TAB_HASH_MAP: Record<string, ActiveTab> = {
-  dashboard: 'dashboard',
-  generate: 'generate',
-  receipt: 'generate',
-  'issue-receipt': 'generate',
-  transactions: 'transactions',
-  ledger: 'transactions',
-  members: 'members',
-  directory: 'members',
-  search: 'search',
-  reports: 'reports',
-  analytics: 'reports',
-  website: 'website',
-  news: 'website',
-  cms: 'website',
-  merch: 'merch',
-  merchandise: 'merch',
-  orders: 'merch',
-  documents: 'documents',
-  docs: 'documents',
-  squad: 'squad',
-  players: 'squad',
-  exec: 'exec',
-  summary: 'exec',
-  users: 'users',
-  administrators: 'users',
-  sync: 'sync',
-  settings: 'settings',
-  audit: 'audit',
-  logs: 'audit'
-};
-
-const getTabFromHash = (): ActiveTab => {
-  if (typeof window === 'undefined') return 'dashboard';
-  const raw = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
-  return TAB_HASH_MAP[raw] || 'dashboard';
-};
+// TAB_HASH_MAP + getTabFromHash live in src/tabHash.ts so the regression test
+// (scripts/test-club-assistant.ts) can verify every sidebar tab is mapped.
+// They are re-exported above.
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);

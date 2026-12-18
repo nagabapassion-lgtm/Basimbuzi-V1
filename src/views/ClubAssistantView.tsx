@@ -164,6 +164,10 @@ export const ClubAssistantView: React.FC = () => {
             {busy ? 'Thinking…' : 'Ask the Assistant'}
           </button>
         </div>
+        <p className="text-[11px] text-slate-400">
+          The free AI tier can be slow — an answer may take up to about a minute and a half.
+          Please keep this screen open until it arrives.
+        </p>
         {error && (
           <div className="flex items-start gap-2 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />

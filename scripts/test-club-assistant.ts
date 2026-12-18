@@ -19,8 +19,10 @@ import {
   pickGeminiModelsFromList,
   unusableGeminiModelName,
   GEMINI_MODEL_CHAIN,
+  GEMINI_TIMEOUT_MS,
   AI_DAILY_LIMIT
 } from '../lib/backend/handlers/ai';
+import { TAB_HASH_MAP } from '../src/tabHash';
 
 process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'https://example.invalid';
 process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'test-key';
@@ -196,6 +198,42 @@ check('15. empty Gemini answers map to friendly, specific messages', () => {
   assert.match(describeEmptyGeminiAnswer({ candidates: [{ finishReason: 'MAX_TOKENS' }] }), /cut off/);
   assert.match(describeEmptyGeminiAnswer({ candidates: [{ finishReason: 'SAFETY' }] }), /blocked this answer/);
   assert.match(describeEmptyGeminiAnswer({}), /empty answer/);
+});
+
+// --- Timeout chain (the 2026-12-19 "40s is still not enough" report) --------
+// Layered budgets: Gemini generation clock < AI wrapper budget < vercel.json
+// maxDuration (Vercel kills the function at the platform cap and shows an
+// opaque error). Each inner layer must stay at least 10s under the outer one.
+check('16. AI timeout chain keeps 10s+ margins (gemini clock < wrapper < platform cap)', () => {
+  assert.ok(GEMINI_TIMEOUT_MS >= 60_000, `Gemini clock ${GEMINI_TIMEOUT_MS}ms is still too short for thinking + free-tier queuing`);
+  const entry = readFileSync(new URL('../lib/backend/vercel-entry.ts', import.meta.url), 'utf8');
+  const wrapperMatch = entry.match(/AI_INVOCATION_TIMEOUT_MS = (\d+)_000;/);
+  assert.ok(wrapperMatch, 'AI_INVOCATION_TIMEOUT_MS not found in vercel-entry.ts');
+  const wrapperMs = Number(wrapperMatch[1]) * 1000;
+  assert.ok(wrapperMs >= GEMINI_TIMEOUT_MS + 10_000, `wrapper ${wrapperMs}ms must stay ≥10s above the Gemini clock ${GEMINI_TIMEOUT_MS}ms`);
+  const vercelJson = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')) as {
+    functions?: Record<string, { maxDuration?: number }>;
+  };
+  const platformSec = vercelJson.functions?.['api/router.js']?.maxDuration || 0;
+  assert.ok(platformSec >= wrapperMs / 1000 + 10, `vercel.json maxDuration ${platformSec}s must stay ≥10s above the AI wrapper ${wrapperMs / 1000}s`);
+});
+
+// --- Sidebar tab hash map (the "first tap doesn't work" bug, 2026-12-19) ----
+// broadcast + assistant were missing from the tab⇄hash map, so the first tap
+// on those sidebar tabs bounced back to the dashboard via the hashchange
+// handler. Every ActiveTab value must have at least one hash alias.
+check('17. TAB_HASH_MAP covers every ActiveTab (no first-tap bounce possible)', () => {
+  const typesSrc = readFileSync(new URL('../src/types.ts', import.meta.url), 'utf8');
+  const union = typesSrc.match(/export type ActiveTab =\s*([\s\S]*?);/);
+  assert.ok(union, 'ActiveTab union not found in src/types.ts');
+  const tabs = [...union![1].matchAll(/'([a-z_]+)'/g)].map(m => m[1]);
+  assert.ok(tabs.includes('assistant') && tabs.includes('broadcast'), 'ActiveTab parse failed');
+  const mappedValues = new Set(Object.values(TAB_HASH_MAP));
+  for (const tab of tabs) {
+    assert.ok(mappedValues.has(tab as never), `tab "${tab}" has no hash alias in src/tabHash.ts — first tap would bounce back to the dashboard`);
+  }
+  assert.equal(TAB_HASH_MAP['assistant'], 'assistant');
+  assert.equal(TAB_HASH_MAP['broadcast'], 'broadcast');
 });
 
 console.log(`\n${passed}/${passed + failed} club assistant checks passed.`);

@@ -22,7 +22,7 @@ import type { HandlerCtx, HandlerResult } from './types';
  */
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
-  // Vercel kills an invocation that exceeds maxDuration (60s via vercel.json
+  // Vercel kills an invocation that exceeds maxDuration (120s via vercel.json
   // "functions") and shows the visitor an opaque FUNCTION_INVOCATION_FAILED
   // page. We answer ourselves just before that, so the cause stays visible
   // in JSON.
@@ -31,11 +31,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   // - 8.5s for normal routes: a healthy DB answers in well under a second,
   //   so anything longer is a real outage (bad Supabase env / paused
   //   project) and the message below names it.
-  // - 55s for the Club Assistant (admin/ai/*): a reasoning model can
-  //   legitimately need 10-40s to answer one question. Its timeout message
-  //   must NOT blame Supabase — the data side already answered by then.
+  // - 105s for the Club Assistant (admin/ai/*): a reasoning model can
+  //   legitimately need 10-90s to answer one question (thinking time plus
+  //   free-tier queuing — the 2026-12-19 "40s is not enough" report). Its
+  //   timeout message must NOT blame Supabase — the data side already
+  //   answered by then. The inner Gemini clock (handlers/ai.ts) stays 15s
+  //   below this budget, and this budget stays 15s below the platform cap.
   const DEFAULT_INVOCATION_TIMEOUT_MS = 8_500;
-  const AI_INVOCATION_TIMEOUT_MS = 55_000;
+  const AI_INVOCATION_TIMEOUT_MS = 105_000;
   const DEFAULT_TIMEOUT_ERROR = {
     status: 503,
     body: {

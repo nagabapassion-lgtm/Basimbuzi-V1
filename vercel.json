@@ -2,7 +2,7 @@
   "framework": "vite",
   "functions": {
     "api/router.js": {
-      "maxDuration": 60
+      "maxDuration": 120
     }
   },
   "rewrites": [

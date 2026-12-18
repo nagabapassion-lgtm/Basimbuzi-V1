@@ -7639,7 +7639,7 @@ init_db();
 init_auth();
 init_env();
 var GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models";
-var GEMINI_TIMEOUT_MS = 4e4;
+var GEMINI_TIMEOUT_MS = 9e4;
 var AI_DAILY_LIMIT = 15;
 var MAX_MEMBERS_ROWS = 1e3;
 var MAX_TRANSACTION_ROWS = 1500;
@@ -8021,7 +8021,7 @@ var aiAsk = async (ctx) => {
       clearTimeout(timer);
       return fail(504, {
         success: false,
-        error: "The AI service did not respond in time. Please try again."
+        error: "The AI service did not respond in time. Please try again \u2014 shorter, more specific questions usually answer much faster."
       });
     }
     clearTimeout(timer);
@@ -8228,7 +8228,7 @@ var routeApiRequest = async (apiPath, ctx) => {
 // lib/backend/vercel-entry.ts
 async function handler(req, res) {
   const DEFAULT_INVOCATION_TIMEOUT_MS = 8500;
-  const AI_INVOCATION_TIMEOUT_MS = 55e3;
+  const AI_INVOCATION_TIMEOUT_MS = 105e3;
   const DEFAULT_TIMEOUT_ERROR = {
     status: 503,
     body: {

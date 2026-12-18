@@ -28,9 +28,13 @@ import { env } from '../env';
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 // Generation window for ONE question. The Vercel wrapper gives AI routes
-// 55s total (see vercel-entry.ts); snapshot + model discovery happen BEFORE
-// this clock starts, so 40s never overruns the wrapper.
-const GEMINI_TIMEOUT_MS = 40_000;
+// 105s total (see vercel-entry.ts) and the platform cap is 120s (vercel.json
+// maxDuration); snapshot + model discovery happen BEFORE this clock starts,
+// so 90s never overruns the wrapper (worst case ≈ 3s snapshot + 8s discovery
+// + 90s generation + ~2s parse/audit < 105s). Raised from 40s on 2026-12-19
+// — the owner still hit the timeout: Gemini 3 thinking + free-tier queuing
+// can legitimately exceed 40 seconds.
+export const GEMINI_TIMEOUT_MS = 90_000;
 // Google's free tier allows ~20 generateContent requests per day for the
 // current flash models (owner's AI Studio quota table, 2026-12-18). The app
 // cap stays safely below that so the owner never meets Google's raw 429.
@@ -571,7 +575,7 @@ export const aiAsk = async (ctx: HandlerCtx): Promise<HandlerResult> => {
       clearTimeout(timer);
       return fail(504, {
         success: false,
-        error: 'The AI service did not respond in time. Please try again.'
+        error: 'The AI service did not respond in time. Please try again — shorter, more specific questions usually answer much faster.'
       });
     }
     clearTimeout(timer);
