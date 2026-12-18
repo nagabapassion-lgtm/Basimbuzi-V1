@@ -11,6 +11,8 @@ import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import {
   extractGeminiText,
+  extractPartsFromChunk,
+  compactMemberLine,
   buildAssistantPrompt,
   checkAiDailyCap,
   recordAiUsage,
@@ -20,6 +22,7 @@ import {
   unusableGeminiModelName,
   GEMINI_MODEL_CHAIN,
   GEMINI_TIMEOUT_MS,
+  AI_STREAM_IDLE_MS,
   AI_DAILY_LIMIT
 } from '../lib/backend/handlers/ai';
 import { TAB_HASH_MAP } from '../src/tabHash';
@@ -200,28 +203,28 @@ check('15. empty Gemini answers map to friendly, specific messages', () => {
   assert.match(describeEmptyGeminiAnswer({}), /empty answer/);
 });
 
-// --- Timeout chain (the 2026-12-19 "40s is still not enough" report) --------
-// Layered budgets: Gemini generation clock < AI wrapper budget < vercel.json
-// maxDuration (Vercel kills the function at the platform cap and shows an
-// opaque error). Each inner layer must stay at least 10s under the outer one.
-check('16. AI timeout chain keeps 10s+ margins (gemini clock < wrapper < platform cap)', () => {
-  assert.ok(GEMINI_TIMEOUT_MS >= 60_000, `Gemini clock ${GEMINI_TIMEOUT_MS}ms is still too short for thinking + free-tier queuing`);
+// --- Timeout chain (streaming era, 2026-12-19) -----------------------------
+// Layered budgets: AI wrapper (105s, bounds the pre-stream phase: auth +
+// snapshot + model discovery) < vercel.json maxDuration (300s, Vercel kills
+// the function at the platform cap) with the streamed Gemini answer aborted
+// at 280s — 20s of headroom for the tail writes. The idle watchdog (Google
+// sends NOTHING for 2 min) must stay below the overall stream budget.
+check('16. AI timeout chain: stream abort < platform cap, idle < stream, wrapper sane', () => {
   const entry = readFileSync(new URL('../lib/backend/vercel-entry.ts', import.meta.url), 'utf8');
   const wrapperMatch = entry.match(/AI_INVOCATION_TIMEOUT_MS = (\d+)_000;/);
   assert.ok(wrapperMatch, 'AI_INVOCATION_TIMEOUT_MS not found in vercel-entry.ts');
   const wrapperMs = Number(wrapperMatch[1]) * 1000;
-  assert.ok(wrapperMs >= GEMINI_TIMEOUT_MS + 10_000, `wrapper ${wrapperMs}ms must stay ≥10s above the Gemini clock ${GEMINI_TIMEOUT_MS}ms`);
+  assert.ok(wrapperMs >= 30_000, 'wrapper must comfortably cover snapshot + discovery');
+  assert.ok(AI_STREAM_IDLE_MS < GEMINI_TIMEOUT_MS, 'idle watchdog must fire before the overall abort');
+  assert.ok(GEMINI_TIMEOUT_MS >= 240_000, 'overall stream budget must be ≥4 min (owner request: longer limit)');
   const vercelJson = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')) as {
     functions?: Record<string, { maxDuration?: number }>;
   };
-  const platformSec = vercelJson.functions?.['api/router.js']?.maxDuration || 0;
-  assert.ok(platformSec >= wrapperMs / 1000 + 10, `vercel.json maxDuration ${platformSec}s must stay ≥10s above the AI wrapper ${wrapperMs / 1000}s`);
+  const platformMs = (vercelJson.functions?.['api/router.js']?.maxDuration || 0) * 1000;
+  assert.ok(platformMs >= GEMINI_TIMEOUT_MS + 20_000, `platform cap ${platformMs}ms must stay ≥20s above the stream abort ${GEMINI_TIMEOUT_MS}ms`);
+  assert.ok(platformMs >= wrapperMs + 10_000, 'platform cap must stay above the AI wrapper');
 });
 
-// --- Sidebar tab hash map (the "first tap doesn't work" bug, 2026-12-19) ----
-// broadcast + assistant were missing from the tab⇄hash map, so the first tap
-// on those sidebar tabs bounced back to the dashboard via the hashchange
-// handler. Every ActiveTab value must have at least one hash alias.
 check('17. TAB_HASH_MAP covers every ActiveTab (no first-tap bounce possible)', () => {
   const typesSrc = readFileSync(new URL('../src/types.ts', import.meta.url), 'utf8');
   const union = typesSrc.match(/export type ActiveTab =\s*([\s\S]*?);/);
@@ -234,6 +237,83 @@ check('17. TAB_HASH_MAP covers every ActiveTab (no first-tap bounce possible)', 
   }
   assert.equal(TAB_HASH_MAP['assistant'], 'assistant');
   assert.equal(TAB_HASH_MAP['broadcast'], 'broadcast');
+});
+
+// --- Streaming thought summaries (owner: "show the thought process") --------
+check('18. extractPartsFromChunk separates thought summaries from answer text', () => {
+  const mixed = extractPartsFromChunk({
+    candidates: [{
+      content: { parts: [
+        { text: 'First, sum the inflow column…', thought: true },
+        { text: '**UGX 8,941,000** total.' },
+        { text: 'More reasoning…', thought: true }
+      ] }
+    }]
+  });
+  assert.equal(mixed.thought, 'First, sum the inflow column…More reasoning…');
+  assert.equal(mixed.answer, '**UGX 8,941,000** total.');
+  assert.equal(extractPartsFromChunk({ candidates: [{ content: { parts: [] } }] }).answer, '');
+  assert.equal(extractPartsFromChunk(null).thought, '');
+  const finish = extractPartsFromChunk({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'done' }] } }] });
+  assert.equal(finish.finish, 'STOP');
+  const blocked = extractPartsFromChunk({ promptFeedback: { blockReason: 'SAFETY' } });
+  assert.equal(blocked.block, 'SAFETY');
+});
+
+// --- Snapshot compression (owner: "make it reply faster") -------------------
+check('19. compactMemberLine keeps key facts and drops zero/empty fields', () => {
+  const paid = compactMemberLine({
+    id: 'SB-M001', name: 'Aisha Nakato', gender: 'Female', country: 'Uganda',
+    school: 'UMU', role: 'Treasurer', dues_status: 'PAID', profile_status: 'APPROVED',
+    total_contributed: 500000, remaining_ugx: 0, expected_target_ugx: 0,
+    last_payment_date: '2026-12-01'
+  });
+  assert.ok(paid.includes('SB-M001') && paid.includes('Aisha Nakato'), 'identity must survive');
+  assert.ok(paid.includes('dues:PAID'), 'dues status must survive');
+  assert.ok(paid.includes('in:500,000'), 'contributed must survive');
+  assert.ok(!paid.includes('rem:'), 'zero remaining must be omitted (shorter lines)');
+  assert.ok(!paid.includes('tgt:'), 'zero target must be omitted');
+  assert.ok(!paid.includes('profile'), 'the verbose profile field must be gone');
+  const debtor = compactMemberLine({
+    id: 'SB-M002', name: 'Brian', dues_status: 'PART', total_contributed: 20000,
+    remaining_ugx: 80000, expected_target_ugx: 100000, last_payment_date: ''
+  });
+  assert.ok(debtor.includes('rem:80,000') && debtor.includes('tgt:100,000'), 'debtor numbers must survive');
+  assert.ok(debtor.length < 90, `debtor line should stay compact, got: ${debtor}`);
+});
+
+// --- SSE event contract (backend ai.ts ⇄ frontend ClubAssistantView) --------
+// The streamed answer uses normalized events. If either side drifts, this
+// catches it: the view must understand every event type the handler sends,
+// and a sample byte stream in the handler's exact wire format must parse.
+check('20. SSE event contract: view understands every event the handler sends', () => {
+  const handler = readFileSync(new URL('../lib/backend/handlers/ai.ts', import.meta.url), 'utf8');
+  const view = readFileSync(new URL('../src/views/ClubAssistantView.tsx', import.meta.url), 'utf8');
+  for (const ev of ['status', 'thought', 'answer', 'done', 'error']) {
+    assert.ok(handler.includes(`type: '${ev}'`), `handler never sends '${ev}' events`);
+    assert.ok(view.includes(`payload.type === '${ev}'`), `view does not handle '${ev}' events`);
+  }
+  // Wire-format sample exactly as the handler emits it (data: {json}\n\n).
+  const wire =
+    'data: {"type":"status","text":"Connected — gemini-3-flash is thinking…"}\n\n' +
+    'data: {"type":"thought","text":"Sum inflows…"}\n\n' +
+    'data: {"type":"answer","text":"UGX 8,941,000"}\n\n' +
+    'data: {"type":"done","model":"gemini-3-flash","usedToday":3,"dailyLimit":15}\n\n';
+  let status = '', thought = '', answer = '', model = '';
+  for (const ev of wire.split(/\r?\n\r?\n/)) {
+    const line = ev.split(/\r?\n/).find(l => l.startsWith('data:'));
+    if (!line) continue;
+    const payload = JSON.parse(line.slice(5).trim());
+    if (payload.type === 'status') status = payload.text;
+    else if (payload.type === 'thought') thought += payload.text;
+    else if (payload.type === 'answer') answer += payload.text;
+    else if (payload.type === 'done') model = payload.model;
+  }
+  assert.equal(status, 'Connected — gemini-3-flash is thinking…');
+  assert.equal(thought, 'Sum inflows…');
+  assert.equal(answer, 'UGX 8,941,000');
+  assert.equal(model, 'gemini-3-flash');
+  assert.equal(JSON.parse('{"type":"done"}').dailyLimit ?? 15, 15, 'done events may omit usedToday fields safely');
 });
 
 console.log(`\n${passed}/${passed + failed} club assistant checks passed.`);

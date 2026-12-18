@@ -515,6 +515,7 @@ __export(vercel_entry_exports, {
   default: () => handler
 });
 module.exports = __toCommonJS(vercel_entry_exports);
+var import_node_stream = require("node:stream");
 
 // lib/backend/handlers/auth.ts
 var import_crypto2 = __toESM(require("crypto"));
@@ -7639,12 +7640,13 @@ init_db();
 init_auth();
 init_env();
 var GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models";
-var GEMINI_TIMEOUT_MS = 9e4;
+var GEMINI_TIMEOUT_MS = 28e4;
+var AI_STREAM_IDLE_MS = 12e4;
 var AI_DAILY_LIMIT = 15;
 var MAX_MEMBERS_ROWS = 1e3;
 var MAX_TRANSACTION_ROWS = 1500;
 var MAX_RECENT_TRANSACTION_ROWS = 80;
-var MAX_SNAPSHOT_CHARS = 14e4;
+var MAX_SNAPSHOT_CHARS = 9e4;
 var aiUsage = /* @__PURE__ */ new Map();
 var checkAiDailyCap = (email, day) => {
   const rec = aiUsage.get(String(email || "").toLowerCase());
@@ -7750,11 +7752,39 @@ var pickFields = (row, keys, fallbackJson = false) => {
   if (fallbackJson) return cleanCell(JSON.stringify(row)).slice(0, 160) || "(empty row)";
   return "(no details)";
 };
-var extractGeminiText = (payload) => {
-  const parts = payload?.candidates?.[0]?.content?.parts;
-  if (!Array.isArray(parts)) return "";
-  const text = parts.map((p) => typeof p?.text === "string" ? p.text : "").join("").trim();
-  return text;
+var extractPartsFromChunk = (json) => {
+  const parts = json?.candidates?.[0]?.content?.parts;
+  let thought = "";
+  let answer = "";
+  if (Array.isArray(parts)) {
+    for (const p of parts) {
+      if (typeof p?.text !== "string" || !p.text) continue;
+      if (p.thought === true) thought += p.text;
+      else answer += p.text;
+    }
+  }
+  return {
+    thought,
+    answer,
+    finish: String(json?.candidates?.[0]?.finishReason || ""),
+    block: String(json?.promptFeedback?.blockReason || "")
+  };
+};
+var compactMemberLine = (m) => {
+  const bits = [cleanCell(m.id), cleanCell(m.name)];
+  const profileBits = [cleanCell(m.gender), cleanCell(m.country), cleanCell(m.school), cleanCell(m.role)].filter(Boolean);
+  if (profileBits.length) bits.push(profileBits.join("/"));
+  const dues = cleanCell(m.dues_status);
+  if (dues) bits.push(`dues:${dues}`);
+  const contributed = Number(m.total_contributed || 0) || 0;
+  const remaining = Number(m.remaining_ugx || 0) || 0;
+  const target = Number(m.expected_target_ugx || 0) || 0;
+  if (contributed > 0) bits.push(`in:${nfy(contributed)}`);
+  if (remaining > 0) bits.push(`rem:${nfy(remaining)}`);
+  if (target > 0) bits.push(`tgt:${nfy(target)}`);
+  const last = cleanCell(m.last_payment_date);
+  if (last) bits.push(`last:${last}`);
+  return bits.join(" | ");
 };
 var describeEmptyGeminiAnswer = (payload) => {
   const block = String(payload?.promptFeedback?.blockReason || "").trim();
@@ -7800,7 +7830,10 @@ var generationConfigFor = (model) => {
     return { config: baseGenerationConfig(), usesThinking: false };
   }
   return {
-    config: { ...baseGenerationConfig(), thinkingConfig: { thinkingLevel: "low" } },
+    config: {
+      ...baseGenerationConfig(),
+      thinkingConfig: { thinkingLevel: "low", includeThoughts: true }
+    },
     usesThinking: true
   };
 };
@@ -7840,14 +7873,12 @@ var buildClubSnapshot = async () => {
     duesCounts[k] = (duesCounts[k] || 0) + 1;
   }
   const duesSummary = Object.entries(duesCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${v}`).join(", ");
-  const memberLines = members.map(
-    (m) => `${cleanCell(m.id)} | ${cleanCell(m.name)} | ${cleanCell(m.gender) || "-"} | ${cleanCell(m.country) || "-"} | ${cleanCell(m.school) || "-"} | role: ${cleanCell(m.role) || "-"} | dues: ${cleanCell(m.dues_status) || "-"} | profile: ${cleanCell(m.profile_status) || "-"} | contributed: ${nfy(m.total_contributed)} | remaining: ${nfy(m.remaining_ugx)} | target: ${nfy(m.expected_target_ugx)} | last payment: ${cleanCell(m.last_payment_date) || "-"}`
-  );
+  const memberLines = members.map((m) => compactMemberLine(m));
   sections.push(
     [
       `=== MEMBERS (${members.length} rows${members.length >= MAX_MEMBERS_ROWS ? "+, capped" : ""}) ===`,
       `Dues status overview: ${duesSummary || "none"}`,
-      "Format: id | name | gender | country | school | role | dues | profile | contributed | remaining | target | last payment",
+      "Format: id | name | gender/country/school/role | dues | in=contributed UGX | rem=still owed | tgt=target | last=last payment date. Empty or zero fields are omitted.",
       ...memberLines
     ].join("\n")
   );
@@ -7870,6 +7901,9 @@ var buildClubSnapshot = async () => {
     }
   }
   const topPurposes = [...byPurpose.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k}: UGX ${nfy(v)}`).join(", ");
+  const topInflows = transactions.filter((t) => String(t.type || "").toUpperCase() === "INFLOW").sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0)).slice(0, 10).map(
+    (t) => `${cleanCell(t.date)} | UGX ${nfy(t.amount)} | ${cleanCell(t.payer_name) || "-"} | ${cleanCell(t.payment_purpose) || "-"}`
+  );
   const recent = transactions.slice(0, MAX_RECENT_TRANSACTION_ROWS);
   const txLines = recent.map(
     (t) => `${cleanCell(t.receipt_number)} | ${String(t.type || "").toUpperCase()} | ${cleanCell(t.date)} | UGX ${nfy(t.amount)} | ${cleanCell(t.payment_purpose) || "-"} | payer/payee: ${cleanCell(t.payer_name) || "-"} | method: ${cleanCell(t.payment_method) || "-"} | status: ${cleanCell(t.payment_status) || "-"}`
@@ -7881,6 +7915,8 @@ var buildClubSnapshot = async () => {
       `Total OUTFLOW: UGX ${nfy(outflow)} across ${outflowCount} vouchers`,
       `Net position (inflow \u2212 outflow): UGX ${nfy(inflow - outflow)}`,
       topPurposes ? `Top inflow purposes: ${topPurposes}` : "Top inflow purposes: none",
+      `Largest single inflows (top ${topInflows.length}, computed over all fetched rows): date | amount | payer | purpose`,
+      ...topInflows.length ? topInflows : ["none"],
       `Below are the ${recent.length} most recent transactions. Format: receipt | type | date | amount | purpose | payer/payee | method | status`,
       ...txLines
     ].join("\n")
@@ -7977,108 +8013,195 @@ var aiAsk = async (ctx) => {
     const prompt = buildAssistantPrompt(question, snapshot.text);
     const candidates = await resolveGeminiCandidates(env.GEMINI_API_KEY);
     if (!candidates.length) candidates.push(GEMINI_MODEL_CHAIN[0]);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
-    let resp = null;
-    let modelUsed = "";
-    let lastStatus = 0;
-    let saw404 = false;
-    try {
-      const postGenerate = (model, generationConfig) => fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-goog-api-key": env.GEMINI_API_KEY
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: prompt.system }] },
-          contents: [{ role: "user", parts: [{ text: prompt.user }] }],
-          generationConfig
-        }),
-        signal: controller.signal
-      });
-      for (const model of candidates) {
-        const { config, usesThinking } = generationConfigFor(model);
-        let attempt = await postGenerate(model, config);
-        if (attempt.status === 400 && usesThinking) {
-          const info = await attempt.clone().json().catch(() => null);
-          if (/thinking/i.test(String(info?.error?.message || ""))) {
-            attempt = await postGenerate(model, baseGenerationConfig());
+    const encoder = new TextEncoder();
+    const abortCtrl = new AbortController();
+    const overallTimer = setTimeout(() => abortCtrl.abort("overall"), GEMINI_TIMEOUT_MS);
+    let lastChunkAt = Date.now();
+    let idleTimer = null;
+    let clientGone = false;
+    const stream = new ReadableStream({
+      async start(controller) {
+        const send = (obj) => {
+          if (clientGone) return;
+          try {
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}
+
+`));
+          } catch {
+            clientGone = true;
+          }
+        };
+        idleTimer = setInterval(() => {
+          if (Date.now() - lastChunkAt > AI_STREAM_IDLE_MS) abortCtrl.abort("idle");
+        }, 5e3);
+        let modelUsed = "";
+        let saw404 = false;
+        let lastStatus = 0;
+        try {
+          const postStream = (model, generationConfig) => fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-goog-api-key": env.GEMINI_API_KEY
+            },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: prompt.system }] },
+              contents: [{ role: "user", parts: [{ text: prompt.user }] }],
+              generationConfig
+            }),
+            signal: abortCtrl.signal
+          });
+          let resp = null;
+          for (const model of candidates) {
+            const { config, usesThinking } = generationConfigFor(model);
+            let attempt = await postStream(model, config);
+            if (attempt.status === 400 && usesThinking) {
+              const info = await attempt.clone().json().catch(() => null);
+              if (/think/i.test(String(info?.error?.message || ""))) {
+                attempt = await postStream(model, baseGenerationConfig());
+              }
+            }
+            lastStatus = attempt.status;
+            if (attempt.status === 404) {
+              saw404 = true;
+              if (geminiModelCache?.model === model) geminiModelCache = null;
+              continue;
+            }
+            if (attempt.status === 429) {
+              send({
+                type: "error",
+                error: "Google\u2019s free AI limit was hit just now (per-minute burst or the ~20 questions/day free allowance, which is shared across the whole Google project). Wait a minute and try again; if it keeps failing, continue tomorrow."
+              });
+              return;
+            }
+            if (attempt.status === 400) {
+              const errPayload = await attempt.json().catch(() => null);
+              const snippet = String(errPayload?.error?.message || "").slice(0, 160);
+              send({
+                type: "error",
+                error: `Gemini rejected the API key (HTTP 400${snippet ? `: ${snippet}` : ""}). Check GEMINI_API_KEY in Vercel \u2192 Settings \u2192 Environment Variables, then redeploy.`
+              });
+              return;
+            }
+            if (!attempt.ok || !attempt.body) {
+              const errPayload = await attempt.json().catch(() => null);
+              const snippet = String(errPayload?.error?.message || "").slice(0, 160);
+              send({
+                type: "error",
+                error: `Gemini could not answer (HTTP ${attempt.status}${snippet ? `: ${snippet}` : ""}). Please try again in a minute.`
+              });
+              return;
+            }
+            resp = attempt;
+            modelUsed = model;
+            geminiModelCache = { model, at: Date.now() };
+            break;
+          }
+          if (!resp || !resp.body) {
+            send({
+              type: "error",
+              error: saw404 ? "Google has retired every model name this app knows (HTTP 404). Deploy the latest app update \u2014 it picks a current model automatically \u2014 or set GEMINI_MODEL to a current model id (e.g. gemini-3-flash) in Vercel environment variables and redeploy. Your API key itself is fine." : `The AI service could not be reached (HTTP ${lastStatus}). Please try again in a minute.`
+            });
+            return;
+          }
+          send({ type: "status", text: `Connected \u2014 ${modelUsed} is thinking\u2026` });
+          const reader = resp.body.getReader();
+          const dec = new TextDecoder();
+          let buf = "";
+          let answerText = "";
+          let lastJson = null;
+          for (; ; ) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            lastChunkAt = Date.now();
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split("\n");
+            buf = lines.pop() || "";
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line.startsWith("data:")) continue;
+              const jsonTxt = line.slice(5).trim();
+              if (!jsonTxt) continue;
+              let chunk = null;
+              try {
+                chunk = JSON.parse(jsonTxt);
+              } catch {
+                continue;
+              }
+              lastJson = chunk;
+              const parts = extractPartsFromChunk(chunk);
+              if (parts.thought) send({ type: "thought", text: parts.thought });
+              if (parts.answer) {
+                answerText += parts.answer;
+                send({ type: "answer", text: parts.answer });
+              }
+              if (clientGone) break;
+            }
+            if (clientGone) break;
+          }
+          if (clientGone) {
+            abortCtrl.abort("cancel");
+            return;
+          }
+          if (answerText.trim()) {
+            const used = recordAiUsage(user.email, day);
+            try {
+              await logAudit({
+                user: user.name,
+                userEmail: user.email,
+                action: "AI_ASSISTANT_QUERY",
+                description: `${user.name} asked the Club Assistant: "${question.slice(0, 180)}" (${modelUsed}; snapshot: ${snapshot.stats.members} members, ${snapshot.stats.transactions} transactions${snapshot.stats.truncated ? ", truncated" : ""}).`
+              });
+            } catch {
+            }
+            send({ type: "done", model: modelUsed, usedToday: used, dailyLimit: AI_DAILY_LIMIT });
+          } else {
+            send({ type: "error", error: describeEmptyGeminiAnswer(lastJson) });
+          }
+        } catch {
+          const reason = String(abortCtrl.signal.reason || "");
+          if (abortCtrl.signal.aborted && reason === "idle") {
+            send({
+              type: "error",
+              error: "Google went quiet for over 2 minutes mid-answer, so the app gave up waiting. Please try again \u2014 the free tier sometimes stalls."
+            });
+          } else if (abortCtrl.signal.aborted) {
+            send({
+              type: "error",
+              error: "The AI service did not answer within ~4\xBD minutes and the app gave up. Please try again \u2014 shorter, more specific questions usually answer much faster."
+            });
+          } else if (!clientGone) {
+            send({
+              type: "error",
+              error: "The assistant hit an unexpected error while answering. Please try again."
+            });
+          }
+        } finally {
+          if (idleTimer) clearInterval(idleTimer);
+          clearTimeout(overallTimer);
+          try {
+            controller.close();
+          } catch {
           }
         }
-        lastStatus = attempt.status;
-        if (attempt.status === 404) {
-          saw404 = true;
-          if (geminiModelCache?.model === model) geminiModelCache = null;
-          continue;
-        }
-        resp = attempt;
-        modelUsed = model;
-        geminiModelCache = { model, at: Date.now() };
-        break;
-      }
-    } catch {
-      clearTimeout(timer);
-      return fail(504, {
-        success: false,
-        error: "The AI service did not respond in time. Please try again \u2014 shorter, more specific questions usually answer much faster."
-      });
-    }
-    clearTimeout(timer);
-    if (!resp) {
-      return fail(503, {
-        success: false,
-        error: saw404 ? "Google has retired every model name this app knows (HTTP 404). Deploy the latest app update \u2014 it picks a current model automatically \u2014 or set GEMINI_MODEL to a current model id (e.g. gemini-3-flash) in Vercel environment variables and redeploy. Your API key itself is fine." : `The AI service could not be reached (HTTP ${lastStatus}). Please try again in a minute.`
-      });
-    }
-    if (resp.status === 429) {
-      return fail(429, {
-        success: false,
-        error: "Google\u2019s free AI limit was hit just now (per-minute burst or the ~20 questions/day free allowance, which is shared across the whole Google project). Wait a minute and try again; if it keeps failing, continue tomorrow."
-      });
-    }
-    if (resp.status === 400) {
-      const errPayload = await resp.json().catch(() => null);
-      const snippet = String(errPayload?.error?.message || "").slice(0, 160);
-      return fail(503, {
-        success: false,
-        error: `Gemini rejected the API key (HTTP 400${snippet ? `: ${snippet}` : ""}). Check GEMINI_API_KEY in Vercel \u2192 Settings \u2192 Environment Variables, then redeploy.`
-      });
-    }
-    if (!resp.ok) {
-      const errPayload = await resp.json().catch(() => null);
-      const snippet = String(errPayload?.error?.message || "").slice(0, 160);
-      return fail(503, {
-        success: false,
-        error: `Gemini could not answer (HTTP ${resp.status}${snippet ? `: ${snippet}` : ""}). Please try again in a minute.`
-      });
-    }
-    const payload = await resp.json().catch(() => null);
-    const answer = extractGeminiText(payload);
-    if (!answer) {
-      return fail(502, {
-        success: false,
-        error: describeEmptyGeminiAnswer(payload)
-      });
-    }
-    const used = recordAiUsage(user.email, day);
-    await logAudit({
-      user: user.name,
-      userEmail: user.email,
-      action: "AI_ASSISTANT_QUERY",
-      description: `${user.name} asked the Club Assistant: "${question.slice(0, 180)}" (${modelUsed}; snapshot: ${snapshot.stats.members} members, ${snapshot.stats.transactions} transactions${snapshot.stats.truncated ? ", truncated" : ""}).`
-    });
-    return ok({
-      success: true,
-      data: {
-        answer,
-        model: modelUsed,
-        usedToday: used,
-        dailyLimit: AI_DAILY_LIMIT,
-        snapshotRows: snapshot.stats,
-        readOnly: true
+      },
+      cancel() {
+        clientGone = true;
+        if (idleTimer) clearInterval(idleTimer);
+        clearTimeout(overallTimer);
+        abortCtrl.abort("cancel");
       }
     });
+    return {
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        "x-accel-buffering": "no"
+      },
+      body: null,
+      stream
+    };
   } catch (err) {
     return errorResult(err);
   }
@@ -8302,6 +8425,21 @@ async function handler(req, res) {
     for (const [k, v] of Object.entries(result.headers)) res.setHeader(k, v);
   }
   res.status(result.status);
+  if (result.stream) {
+    res.setHeader("x-accel-buffering", "no");
+    const nodeReadable = import_node_stream.Readable.fromWeb(result.stream);
+    nodeReadable.on("error", () => {
+      try {
+        res.end();
+      } catch {
+      }
+    });
+    res.on("close", () => {
+      if (!res.writableEnded) nodeReadable.destroy();
+    });
+    nodeReadable.pipe(res);
+    return;
+  }
   if (typeof result.body === "string") {
     res.send(result.body);
   } else {

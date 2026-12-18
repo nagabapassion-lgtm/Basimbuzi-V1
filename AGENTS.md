@@ -285,6 +285,42 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
   past sends (currently audit-log only); pending: confirmation that the
   2026-12-14 b fix zip was pushed (production /news status recheck).
 
+### 2026-12-19 (later) — Assistant upgraded to STREAMING: live thoughts, slimmer snapshot, ~4½-min limit (owner request)
+- Owner, after the 90s fix was live and STILL timed out once: asked for (1)
+  optimisation so it replies faster, (2) an even longer limit, (3) to SEE the
+  thought process. All three shipped.
+- Streaming: `aiAsk` now opens Gemini `:streamGenerateContent?alt=sse` and
+  returns a `ReadableStream` in HandlerResult (NEW optional `stream` field in
+  lib/backend/types.ts). vercel-entry pipes it with `Readable.fromWeb` +
+  `res.on('close')` destroy (no wasted pump after a phone disconnect). Events
+  normalized to `{type:'status'|'thought'|'answer'|'done'|'error'}`; thought
+  summaries enabled via thinkingConfig `{thinkingLevel:'low',includeThoughts:
+  true}` (think-related 400s still retry without the config; regex widened to
+  /think/i). Usage + audit now recorded when a non-empty answer finishes
+  streaming. Abort chain: overall 280s (GEMINI_TIMEOUT_MS) < 300s vercel.json
+  maxDuration (schema-validated) with a 120s idle watchdog (AI_STREAM_IDLE_MS).
+  The 105s wrapper now only bounds the pre-stream phase (auth+snapshot+
+  discovery) — the handler resolves as soon as the stream is created.
+- Faster: snapshot slimmed — compactMemberLine (12 labelled fields → short
+  form, zero/empty omitted, profile_status dropped; paid members shrink to
+  one short line), top-10 largest inflows pre-computed for "biggest
+  contributions" questions, MAX_SNAPSHOT_CHARS 140000 → 90000. Same DB rows
+  and .select() columns (schema guard unchanged).
+- Frontend: ClubAssistantView rewritten to read the SSE stream (fetch +
+  getReader, JSON content-type fallback for error replies). Live "Thought
+  process (live)" panel with auto-scroll while busy; each answer card gains
+  a collapsible "Show thought process" section; AUTH_TOKEN_STORAGE_KEY
+  bearer header replicated from apiFetch.
+- Tests: assistant suite now 20/20 — #16 rewritten for the streaming budget
+  chain, #18 extractPartsFromChunk thought/answer separation, #19
+  compactMemberLine compression guarantees, #20 SSE wire contract (view must
+  handle every event type the handler sends + sample wire parse). smoke
+  15/15, broadcast 16/16, share-card green, tsc only the parked error.
+- Files: lib/backend/handlers/ai.ts, lib/backend/vercel-entry.ts,
+  lib/backend/types.ts, vercel.json, src/views/ClubAssistantView.tsx,
+  scripts/test-club-assistant.ts, api/router.js(+map). Deploy: zip
+  `basimbuzi-assistant-streaming.zip`.
+
 ### 2026-12-19 — AI answer timeout raised 40s→90s + sidebar first-tap bounce fixed (owner reports)
 - Owner: "time is still not enough" (screenshot = the 504 'did not respond in
   time' message) and "for the two latest features (assistant and broadcast),

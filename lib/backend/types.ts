@@ -21,6 +21,9 @@ export interface HandlerResult {
   status: number;
   body: any;
   headers?: Record<string, string>;
+  /** When set (Club Assistant ask route), vercel-entry pipes this SSE byte
+   *  stream straight to the browser instead of serializing `body`. */
+  stream?: ReadableStream<Uint8Array>;
 }
 
 export const ok = (body: any, headers?: Record<string, string>): HandlerResult => ({

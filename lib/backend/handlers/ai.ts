@@ -27,14 +27,16 @@ import type { HandlerCtx, HandlerResult, StaffUser } from '../types';
 import { env } from '../env';
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
-// Generation window for ONE question. The Vercel wrapper gives AI routes
-// 105s total (see vercel-entry.ts) and the platform cap is 120s (vercel.json
-// maxDuration); snapshot + model discovery happen BEFORE this clock starts,
-// so 90s never overruns the wrapper (worst case ≈ 3s snapshot + 8s discovery
-// + 90s generation + ~2s parse/audit < 105s). Raised from 40s on 2026-12-19
-// — the owner still hit the timeout: Gemini 3 thinking + free-tier queuing
-// can legitimately exceed 40 seconds.
-export const GEMINI_TIMEOUT_MS = 90_000;
+// Streaming: the answer is an SSE stream (thought summaries + answer chunks
+// flow to the browser live). This is the OVERALL budget for one streamed
+// answer — aborted at ~4½ min, well under the 300s Vercel platform cap
+// (vercel.json maxDuration). Raised 2026-12-19: even 90s was not enough for
+// Gemini 3 thinking + free-tier queuing, and the owner asked for a longer
+// limit; with thoughts streaming the wait is visible instead of a dead spin.
+export const GEMINI_TIMEOUT_MS = 280_000;
+// Give up if GOOGLE sends nothing at all for 2 minutes (different failure:
+// the request is stuck in queue or the connection died mid-answer).
+export const AI_STREAM_IDLE_MS = 120_000;
 // Google's free tier allows ~20 generateContent requests per day for the
 // current flash models (owner's AI Studio quota table, 2026-12-18). The app
 // cap stays safely below that so the owner never meets Google's raw 429.
@@ -42,7 +44,9 @@ export const AI_DAILY_LIMIT = 15;
 const MAX_MEMBERS_ROWS = 1000;
 const MAX_TRANSACTION_ROWS = 1500;
 const MAX_RECENT_TRANSACTION_ROWS = 80;
-const MAX_SNAPSHOT_CHARS = 140000;
+// 2026-12-19: shrunk from 140000 — a fat snapshot slows every answer (the
+// model must read all of it before thinking). Same data, tighter lines.
+const MAX_SNAPSHOT_CHARS = 90000;
 
 // ---------------------------------------------------------------------------
 // Daily soft cap (in-memory; resets when the instance recycles or the day
@@ -217,6 +221,56 @@ export const extractGeminiText = (payload: any): string => {
 };
 
 /**
+ * Pure: one streamed Gemini SSE chunk → separated thought vs answer deltas.
+ * Thought parts carry thought:true (includeThoughts). Exported for tests.
+ */
+export const extractPartsFromChunk = (
+  json: any
+): { thought: string; answer: string; finish: string; block: string } => {
+  const parts = json?.candidates?.[0]?.content?.parts;
+  let thought = '';
+  let answer = '';
+  if (Array.isArray(parts)) {
+    for (const p of parts) {
+      if (typeof p?.text !== 'string' || !p.text) continue;
+      if (p.thought === true) thought += p.text;
+      else answer += p.text;
+    }
+  }
+  return {
+    thought,
+    answer,
+    finish: String(json?.candidates?.[0]?.finishReason || ''),
+    block: String(json?.promptFeedback?.blockReason || '')
+  };
+};
+
+/**
+ * Pure: one member row → ONE compact snapshot line. 2026-12-19: the old 12
+ * labelled fields made the member table the fattest part of the prompt (and
+ * the model must read every character before it can think). Same data, short
+ * form; zero/empty fields are omitted entirely so fully-paid members shrink
+ * to almost nothing. Exported for tests.
+ */
+export const compactMemberLine = (m: Record<string, any>): string => {
+  const bits: string[] = [cleanCell(m.id), cleanCell(m.name)];
+  const profileBits = [cleanCell(m.gender), cleanCell(m.country), cleanCell(m.school), cleanCell(m.role)]
+    .filter(Boolean);
+  if (profileBits.length) bits.push(profileBits.join('/'));
+  const dues = cleanCell(m.dues_status);
+  if (dues) bits.push(`dues:${dues}`);
+  const contributed = Number(m.total_contributed || 0) || 0;
+  const remaining = Number(m.remaining_ugx || 0) || 0;
+  const target = Number(m.expected_target_ugx || 0) || 0;
+  if (contributed > 0) bits.push(`in:${nfy(contributed)}`);
+  if (remaining > 0) bits.push(`rem:${nfy(remaining)}`);
+  if (target > 0) bits.push(`tgt:${nfy(target)}`);
+  const last = cleanCell(m.last_payment_date);
+  if (last) bits.push(`last:${last}`);
+  return bits.join(' | ');
+};
+
+/**
  * Friendly message for a Gemini 200-response that carries no answer text
  * (safety blocks, finish reason MAX_TOKENS after thinking ate the budget…).
  */
@@ -270,11 +324,12 @@ const baseGenerationConfig = (): Record<string, unknown> => ({
 });
 
 /**
- * Gemini 3+ models do internal "thinking" before answering, which costs
- * seconds. The snapshot already contains pre-computed totals (inflow,
- * outflow, net, per-member contributed), so deep reasoning is wasted time —
- * request LOW. If the API rejects the field for this model, aiAsk retries
- * the same model once WITHOUT it (the unit of truth is Google's own error).
+ * Gemini 3+ models do internal "thinking" before answering. Since 2026-12-19
+ * the assistant STREAMS, and the owner asked to see the thought process — so
+ * we request thought summaries (includeThoughts). thinkingLevel 'low' keeps
+ * reasoning short because the snapshot already contains pre-computed totals.
+ * If the API rejects the field for this model, aiAsk retries the same model
+ * once WITHOUT any reasoning control (the unit of truth is Google's error).
  */
 export const generationConfigFor = (
   model: string
@@ -283,7 +338,10 @@ export const generationConfigFor = (
     return { config: baseGenerationConfig(), usesThinking: false };
   }
   return {
-    config: { ...baseGenerationConfig(), thinkingConfig: { thinkingLevel: 'low' } },
+    config: {
+      ...baseGenerationConfig(),
+      thinkingConfig: { thinkingLevel: 'low', includeThoughts: true }
+    },
     usesThinking: true
   };
 };
@@ -352,18 +410,12 @@ export const buildClubSnapshot = async (): Promise<SnapshotResult> => {
     .sort((a, b) => b[1] - a[1])
     .map(([k, v]) => `${k}: ${v}`)
     .join(', ');
-  const memberLines = members.map(m =>
-    `${cleanCell(m.id)} | ${cleanCell(m.name)} | ${cleanCell(m.gender) || '-'} | ` +
-    `${cleanCell(m.country) || '-'} | ${cleanCell(m.school) || '-'} | role: ${cleanCell(m.role) || '-'} | ` +
-    `dues: ${cleanCell(m.dues_status) || '-'} | profile: ${cleanCell(m.profile_status) || '-'} | ` +
-    `contributed: ${nfy(m.total_contributed)} | remaining: ${nfy(m.remaining_ugx)} | ` +
-    `target: ${nfy(m.expected_target_ugx)} | last payment: ${cleanCell(m.last_payment_date) || '-'}`
-  );
+  const memberLines = members.map(m => compactMemberLine(m));
   sections.push(
     [
       `=== MEMBERS (${members.length} rows${members.length >= MAX_MEMBERS_ROWS ? '+, capped' : ''}) ===`,
       `Dues status overview: ${duesSummary || 'none'}`,
-      'Format: id | name | gender | country | school | role | dues | profile | contributed | remaining | target | last payment',
+      'Format: id | name | gender/country/school/role | dues | in=contributed UGX | rem=still owed | tgt=target | last=last payment date. Empty or zero fields are omitted.',
       ...memberLines
     ].join('\n')
   );
@@ -392,6 +444,13 @@ export const buildClubSnapshot = async (): Promise<SnapshotResult> => {
     .slice(0, 8)
     .map(([k, v]) => `${k}: UGX ${nfy(v)}`)
     .join(', ');
+  const topInflows = transactions
+    .filter(t => String(t.type || '').toUpperCase() === 'INFLOW')
+    .sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0))
+    .slice(0, 10)
+    .map(t =>
+      `${cleanCell(t.date)} | UGX ${nfy(t.amount)} | ${cleanCell(t.payer_name) || '-'} | ${cleanCell(t.payment_purpose) || '-'}`
+    );
   const recent = transactions.slice(0, MAX_RECENT_TRANSACTION_ROWS);
   const txLines = recent.map(t =>
     `${cleanCell(t.receipt_number)} | ${String(t.type || '').toUpperCase()} | ${cleanCell(t.date)} | ` +
@@ -405,6 +464,8 @@ export const buildClubSnapshot = async (): Promise<SnapshotResult> => {
       `Total OUTFLOW: UGX ${nfy(outflow)} across ${outflowCount} vouchers`,
       `Net position (inflow − outflow): UGX ${nfy(inflow - outflow)}`,
       topPurposes ? `Top inflow purposes: ${topPurposes}` : 'Top inflow purposes: none',
+      `Largest single inflows (top ${topInflows.length}, computed over all fetched rows): date | amount | payer | purpose`,
+      ...(topInflows.length ? topInflows : ['none']),
       `Below are the ${recent.length} most recent transactions. Format: receipt | type | date | amount | purpose | payer/payee | method | status`,
       ...txLines
     ].join('\n')
@@ -522,125 +583,225 @@ export const aiAsk = async (ctx: HandlerCtx): Promise<HandlerResult> => {
     }
 
     const prompt = buildAssistantPrompt(question, snapshot.text);
-    // Model discovery runs BEFORE the 25s generation clock starts, so a slow
-    // ListModels call can never shorten the actual answer generation.
+    // Model discovery runs BEFORE any clock starts, so a slow ListModels call
+    // can never shorten the actual answer generation.
     const candidates = await resolveGeminiCandidates(env.GEMINI_API_KEY);
     if (!candidates.length) candidates.push(GEMINI_MODEL_CHAIN[0]);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
-    let resp: Response | null = null;
-    let modelUsed = '';
-    let lastStatus = 0;
-    let saw404 = false;
-    try {
-      const postGenerate = (model: string, generationConfig: Record<string, unknown>): Promise<Response> =>
-        fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'x-goog-api-key': env.GEMINI_API_KEY
-          },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: prompt.system }] },
-            contents: [{ role: 'user', parts: [{ text: prompt.user }] }],
-            generationConfig
-          }),
-          signal: controller.signal
-        });
 
-      for (const model of candidates) {
-        const { config, usesThinking } = generationConfigFor(model);
-        let attempt = await postGenerate(model, config);
-        if (attempt.status === 400 && usesThinking) {
-          // thinkingLevel rejected for this model? Retry the same model
-          // without any reasoning control (older API surfaces).
-          const info = await attempt.clone().json().catch(() => null);
-          if (/thinking/i.test(String(info?.error?.message || ''))) {
-            attempt = await postGenerate(model, baseGenerationConfig());
+    // From here the answer is a SERVER-SENT-EVENT stream (owner request
+    // 2026-12-19): thought summaries and answer chunks reach the browser LIVE
+    // while Gemini works, so waiting is visible instead of a dead spinner.
+    // Normalized events: {type:'status'|'thought'|'answer'|'done'|'error'}.
+    const encoder = new TextEncoder();
+    const abortCtrl = new AbortController();
+    const overallTimer = setTimeout(() => abortCtrl.abort('overall'), GEMINI_TIMEOUT_MS);
+    let lastChunkAt = Date.now();
+    let idleTimer: ReturnType<typeof setInterval> | null = null;
+    let clientGone = false;
+
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (obj: Record<string, unknown>) => {
+          if (clientGone) return;
+          try {
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+          } catch {
+            clientGone = true;
+          }
+        };
+        idleTimer = setInterval(() => {
+          if (Date.now() - lastChunkAt > AI_STREAM_IDLE_MS) abortCtrl.abort('idle');
+        }, 5000);
+
+        let modelUsed = '';
+        let saw404 = false;
+        let lastStatus = 0;
+        try {
+          const postStream = (model: string, generationConfig: Record<string, unknown>): Promise<Response> =>
+            fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                'x-goog-api-key': env.GEMINI_API_KEY
+              },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: prompt.system }] },
+                contents: [{ role: 'user', parts: [{ text: prompt.user }] }],
+                generationConfig
+              }),
+              signal: abortCtrl.signal
+            });
+
+          // --- Phase 1: find a model that accepts the request --------------
+          let resp: Response | null = null;
+          for (const model of candidates) {
+            const { config, usesThinking } = generationConfigFor(model);
+            let attempt = await postStream(model, config);
+            if (attempt.status === 400 && usesThinking) {
+              // thinking controls rejected for this model? Retry the same
+              // model WITHOUT any reasoning config (older API surfaces).
+              const info = await attempt.clone().json().catch(() => null);
+              if (/think/i.test(String(info?.error?.message || ''))) {
+                attempt = await postStream(model, baseGenerationConfig());
+              }
+            }
+            lastStatus = attempt.status;
+            if (attempt.status === 404) {
+              saw404 = true;
+              if (geminiModelCache?.model === model) geminiModelCache = null;
+              continue;
+            }
+            if (attempt.status === 429) {
+              send({
+                type: 'error',
+                error:
+                  'Google’s free AI limit was hit just now (per-minute burst or the ~20 questions/day free allowance, which is shared across the whole Google project). Wait a minute and try again; if it keeps failing, continue tomorrow.'
+              });
+              return;
+            }
+            if (attempt.status === 400) {
+              const errPayload = await attempt.json().catch(() => null);
+              const snippet = String(errPayload?.error?.message || '').slice(0, 160);
+              send({
+                type: 'error',
+                error: `Gemini rejected the API key (HTTP 400${snippet ? `: ${snippet}` : ''}). Check GEMINI_API_KEY in Vercel → Settings → Environment Variables, then redeploy.`
+              });
+              return;
+            }
+            if (!attempt.ok || !attempt.body) {
+              const errPayload = await attempt.json().catch(() => null);
+              const snippet = String(errPayload?.error?.message || '').slice(0, 160);
+              send({
+                type: 'error',
+                error: `Gemini could not answer (HTTP ${attempt.status}${snippet ? `: ${snippet}` : ''}). Please try again in a minute.`
+              });
+              return;
+            }
+            resp = attempt;
+            modelUsed = model;
+            geminiModelCache = { model, at: Date.now() };
+            break;
+          }
+
+          if (!resp || !resp.body) {
+            send({
+              type: 'error',
+              error: saw404
+                ? 'Google has retired every model name this app knows (HTTP 404). Deploy the latest app update — it picks a current model automatically — or set GEMINI_MODEL to a current model id (e.g. gemini-3-flash) in Vercel environment variables and redeploy. Your API key itself is fine.'
+                : `The AI service could not be reached (HTTP ${lastStatus}). Please try again in a minute.`
+            });
+            return;
+          }
+
+          send({ type: 'status', text: `Connected — ${modelUsed} is thinking…` });
+
+          // --- Phase 2: pump Gemini's SSE into normalized events ------------
+          const reader = resp.body.getReader();
+          const dec = new TextDecoder();
+          let buf = '';
+          let answerText = '';
+          let lastJson: any = null;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            lastChunkAt = Date.now();
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split('\n');
+            buf = lines.pop() || '';
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line.startsWith('data:')) continue;
+              const jsonTxt = line.slice(5).trim();
+              if (!jsonTxt) continue;
+              let chunk: any = null;
+              try {
+                chunk = JSON.parse(jsonTxt);
+              } catch {
+                continue;
+              }
+              lastJson = chunk;
+              const parts = extractPartsFromChunk(chunk);
+              if (parts.thought) send({ type: 'thought', text: parts.thought });
+              if (parts.answer) {
+                answerText += parts.answer;
+                send({ type: 'answer', text: parts.answer });
+              }
+              if (clientGone) break;
+            }
+            if (clientGone) break;
+          }
+
+          if (clientGone) {
+            abortCtrl.abort('cancel');
+            return;
+          }
+
+          if (answerText.trim()) {
+            const used = recordAiUsage(user.email, day);
+            try {
+              await logAudit({
+                user: user.name,
+                userEmail: user.email,
+                action: 'AI_ASSISTANT_QUERY',
+                description: `${user.name} asked the Club Assistant: "${question.slice(0, 180)}" (${modelUsed}; snapshot: ${snapshot.stats.members} members, ${snapshot.stats.transactions} transactions${snapshot.stats.truncated ? ', truncated' : ''}).`
+              });
+            } catch {
+              // audit is best-effort; never lose the answer over it
+            }
+            send({ type: 'done', model: modelUsed, usedToday: used, dailyLimit: AI_DAILY_LIMIT });
+          } else {
+            send({ type: 'error', error: describeEmptyGeminiAnswer(lastJson) });
+          }
+        } catch {
+          // Abort fires from the overall timer, the idle watchdog or a client
+          // disconnect; distinguish so the message stays honest.
+          const reason = String((abortCtrl.signal as any).reason || '');
+          if (abortCtrl.signal.aborted && reason === 'idle') {
+            send({
+              type: 'error',
+              error:
+                'Google went quiet for over 2 minutes mid-answer, so the app gave up waiting. Please try again — the free tier sometimes stalls.'
+            });
+          } else if (abortCtrl.signal.aborted) {
+            send({
+              type: 'error',
+              error:
+                'The AI service did not answer within ~4½ minutes and the app gave up. Please try again — shorter, more specific questions usually answer much faster.'
+            });
+          } else if (!clientGone) {
+            send({
+              type: 'error',
+              error: 'The assistant hit an unexpected error while answering. Please try again.'
+            });
+          }
+        } finally {
+          if (idleTimer) clearInterval(idleTimer);
+          clearTimeout(overallTimer);
+          try {
+            controller.close();
+          } catch {
+            // already closed by the consumer
           }
         }
-        lastStatus = attempt.status;
-        if (attempt.status === 404) {
-          // This model was retired or is unknown to the key — try the next.
-          saw404 = true;
-          if (geminiModelCache?.model === model) geminiModelCache = null;
-          continue;
-        }
-        resp = attempt;
-        modelUsed = model;
-        geminiModelCache = { model, at: Date.now() };
-        break;
-      }
-    } catch {
-      clearTimeout(timer);
-      return fail(504, {
-        success: false,
-        error: 'The AI service did not respond in time. Please try again — shorter, more specific questions usually answer much faster.'
-      });
-    }
-    clearTimeout(timer);
-
-    if (!resp) {
-      return fail(503, {
-        success: false,
-        error: saw404
-          ? 'Google has retired every model name this app knows (HTTP 404). Deploy the latest app update — it picks a current model automatically — or set GEMINI_MODEL to a current model id (e.g. gemini-3-flash) in Vercel environment variables and redeploy. Your API key itself is fine.'
-          : `The AI service could not be reached (HTTP ${lastStatus}). Please try again in a minute.`
-      });
-    }
-
-    if (resp.status === 429) {
-      return fail(429, {
-        success: false,
-        error:
-          'Google’s free AI limit was hit just now (per-minute burst or the ~20 questions/day free allowance, which is shared across the whole Google project). Wait a minute and try again; if it keeps failing, continue tomorrow.'
-      });
-    }
-    if (resp.status === 400) {
-      const errPayload = await resp.json().catch(() => null);
-      const snippet = String(errPayload?.error?.message || '').slice(0, 160);
-      return fail(503, {
-        success: false,
-        error: `Gemini rejected the API key (HTTP 400${snippet ? `: ${snippet}` : ''}). Check GEMINI_API_KEY in Vercel → Settings → Environment Variables, then redeploy.`
-      });
-    }
-    if (!resp.ok) {
-      const errPayload = await resp.json().catch(() => null);
-      const snippet = String(errPayload?.error?.message || '').slice(0, 160);
-      return fail(503, {
-        success: false,
-        error: `Gemini could not answer (HTTP ${resp.status}${snippet ? `: ${snippet}` : ''}). Please try again in a minute.`
-      });
-    }
-
-    const payload = await resp.json().catch(() => null);
-    const answer = extractGeminiText(payload);
-    if (!answer) {
-      return fail(502, {
-        success: false,
-        error: describeEmptyGeminiAnswer(payload)
-      });
-    }
-
-    const used = recordAiUsage(user.email, day);
-    await logAudit({
-      user: user.name,
-      userEmail: user.email,
-      action: 'AI_ASSISTANT_QUERY',
-      description: `${user.name} asked the Club Assistant: "${question.slice(0, 180)}" (${modelUsed}; snapshot: ${snapshot.stats.members} members, ${snapshot.stats.transactions} transactions${snapshot.stats.truncated ? ', truncated' : ''}).`
-    });
-
-    return ok({
-      success: true,
-      data: {
-        answer,
-        model: modelUsed,
-        usedToday: used,
-        dailyLimit: AI_DAILY_LIMIT,
-        snapshotRows: snapshot.stats,
-        readOnly: true
+      },
+      cancel() {
+        clientGone = true;
+        if (idleTimer) clearInterval(idleTimer);
+        clearTimeout(overallTimer);
+        abortCtrl.abort('cancel');
       }
     });
+
+    return {
+      status: 200,
+      headers: {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+        'x-accel-buffering': 'no'
+      },
+      body: null,
+      stream
+    };
   } catch (err) {
     return errorResult(err);
   }

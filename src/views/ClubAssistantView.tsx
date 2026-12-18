@@ -1,13 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { api } from '../services/api';
 import { renderMarkdownLite } from '../utils/broadcastMarkdown';
+import { AUTH_TOKEN_STORAGE_KEY } from '../utils/apiFetch';
 import {
   Sparkles,
   Loader2,
   AlertTriangle,
   ShieldCheck,
-  Send
+  Send,
+  Brain
 } from 'lucide-react';
 
 /**
@@ -15,12 +16,19 @@ import {
  * The backend gathers a fixed, read-only snapshot (members, ledger, fixtures,
  * news, committee, merch) and sends ONE Gemini request per question. The
  * assistant can NEVER change anything — there is no write path at all.
+ *
+ * 2026-12-19: the request is now a server-sent-event STREAM. While Gemini
+ * thinks, its thought summaries scroll live in the "Thought process" panel,
+ * then the answer appears as a normal card. The user asked to see the
+ * thinking; this also makes slow free-tier answers feel alive instead of
+ * frozen.
  */
 interface AssistantTurn {
   question: string;
   answer: string;
   model: string;
   at: string;
+  thoughts?: string;
 }
 
 const EXAMPLES: string[] = [
@@ -40,32 +48,121 @@ export const ClubAssistantView: React.FC = () => {
   const [thread, setThread] = useState<AssistantTurn[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [statusLine, setStatusLine] = useState<string | null>(null);
+  const [liveThought, setLiveThought] = useState('');
+  const thoughtBoxRef = useRef<HTMLDivElement | null>(null);
 
   const canUse =
     currentUser?.role === 'OWNER' || Boolean(userPermissions.canUseAiAssistant);
 
   const lastUsed = thread.length > 0 ? thread[0] : null;
 
+  // Keep the live thought panel pinned to its newest line while streaming.
+  useEffect(() => {
+    const el = thoughtBoxRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [liveThought, statusLine]);
+
   const ask = async () => {
     const q = question.trim();
     if (!q || busy) return;
     setBusy(true);
     setError(null);
-    const res = await api.adminAction('admin/ai/ask', 'POST', { question: q });
-    setBusy(false);
-    if (res?.success && res.data) {
-      setThread(t => [
-        {
-          question: q,
-          answer: String(res.data.answer || ''),
-          model: String(res.data.model || ''),
-          at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    setLiveThought('');
+    setStatusLine('Gathering club data and connecting to Google…');
+    let answer = '';
+    let thoughts = '';
+    let model = '';
+    try {
+      const token =
+        typeof window !== 'undefined'
+          ? window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || ''
+          : '';
+      const res = await fetch('/api/admin/ai/ask', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
-        ...t
-      ]);
-      setQuestion('');
-    } else {
-      setError(res?.error || 'The assistant could not answer just now. Please try again.');
+        body: JSON.stringify({ question: q })
+      });
+
+      const ctype = String(res.headers.get('content-type') || '');
+      if (!res.ok || ctype.includes('application/json')) {
+        // Normal JSON answer (permission, daily cap, config, server errors).
+        const j = await res.json().catch(() => null);
+        setError(
+          String(j?.error || j?.message || `Request failed (HTTP ${res.status}).`)
+        );
+        return;
+      }
+      if (!res.body) {
+        setError('The assistant connection could not be opened. Please try again.');
+        return;
+      }
+
+      // Parse the SSE stream event by event.
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const events = buf.split(/\r?\n\r?\n/);
+        buf = events.pop() || '';
+        for (const ev of events) {
+          const dataLine = ev
+            .split(/\r?\n/)
+            .find(l => l.startsWith('data:'));
+          if (!dataLine) continue;
+          let payload: any = null;
+          try {
+            payload = JSON.parse(dataLine.slice(5).trim());
+          } catch {
+            continue;
+          }
+          if (payload.type === 'status') {
+            setStatusLine(String(payload.text || ''));
+          } else if (payload.type === 'thought') {
+            setStatusLine(null);
+            thoughts += String(payload.text || '');
+            setLiveThought(thoughts);
+          } else if (payload.type === 'answer') {
+            answer += String(payload.text || '');
+          } else if (payload.type === 'done') {
+            model = String(payload.model || '');
+          } else if (payload.type === 'error') {
+            throw new Error(String(payload.error || 'The assistant could not answer just now.'));
+          }
+        }
+      }
+
+      if (answer.trim()) {
+        setThread(t => [
+          {
+            question: q,
+            answer,
+            model,
+            thoughts: thoughts.trim() || undefined,
+            at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          },
+          ...t
+        ]);
+        setQuestion('');
+      } else {
+        setError('The assistant returned an empty answer. Please try again.');
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'The assistant could not answer just now. Please try again.'
+      );
+    } finally {
+      setBusy(false);
+      setStatusLine(null);
+      setLiveThought('');
     }
   };
 
@@ -165,9 +262,30 @@ export const ClubAssistantView: React.FC = () => {
           </button>
         </div>
         <p className="text-[11px] text-slate-400">
-          The free AI tier can be slow — an answer may take up to about a minute and a half.
-          Please keep this screen open until it arrives.
+          While it works, its thought process streams live below — most answers start showing
+          movement within 10–30 seconds. Please keep this screen open until the answer lands.
         </p>
+        {/* Live thought process while the model works (owner request). */}
+        {busy && (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 overflow-hidden">
+            <div className="flex items-center gap-2 px-3.5 py-2 border-b border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <Brain className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span>Thought process (live)</span>
+              {statusLine && (
+                <span className="ml-auto inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  {statusLine}
+                </span>
+              )}
+            </div>
+            <div
+              ref={thoughtBoxRef}
+              className="max-h-44 overflow-y-auto px-3.5 py-2.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400 whitespace-pre-wrap"
+            >
+              {liveThought || 'Waiting for the first thought…'}
+            </div>
+          </div>
+        )}
         {error && (
           <div className="flex items-start gap-2 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -193,6 +311,17 @@ export const ClubAssistantView: React.FC = () => {
               </div>
             </div>
             <div className="px-5 py-4">
+              {turn.thoughts && (
+                <details className="mb-3 group">
+                  <summary className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-200 select-none">
+                    <Brain className="w-3.5 h-3.5" />
+                    Show thought process
+                  </summary>
+                  <div className="mt-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3.5 py-2.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400 whitespace-pre-wrap">
+                    {turn.thoughts}
+                  </div>
+                </details>
+              )}
               <div
                 className="text-sm text-slate-700 dark:text-slate-200 [&_p]:mb-3 [&_p]:leading-relaxed [&_h1]:text-base [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:text-[15px] [&_h2]:font-bold [&_h2]:mb-2 [&_h2]:mt-3 [&_h3]:text-sm [&_h3]:font-bold [&_h3]:mb-1.5 [&_ul]:mb-3 [&_ul]:pl-5 [&_ul]:list-disc [&_ol]:mb-3 [&_ol]:pl-5 [&_ol]:list-decimal [&_li]:mb-1 [&_strong]:font-bold [&_em]:italic [&_hr]:my-3 [&_a]:text-blue-700 [&_a]:underline"
                 dangerouslySetInnerHTML={{ __html: renderMarkdownLite(turn.answer) }}

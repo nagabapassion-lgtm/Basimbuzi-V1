@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { Readable } from 'node:stream';
 import { routeApiRequest } from './router';
 import type { HandlerCtx, HandlerResult } from './types';
 
@@ -22,7 +23,7 @@ import type { HandlerCtx, HandlerResult } from './types';
  */
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
-  // Vercel kills an invocation that exceeds maxDuration (120s via vercel.json
+  // Vercel kills an invocation that exceeds maxDuration (300s via vercel.json
   // "functions") and shows the visitor an opaque FUNCTION_INVOCATION_FAILED
   // page. We answer ourselves just before that, so the cause stays visible
   // in JSON.
@@ -31,12 +32,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   // - 8.5s for normal routes: a healthy DB answers in well under a second,
   //   so anything longer is a real outage (bad Supabase env / paused
   //   project) and the message below names it.
-  // - 105s for the Club Assistant (admin/ai/*): a reasoning model can
-  //   legitimately need 10-90s to answer one question (thinking time plus
-  //   free-tier queuing — the 2026-12-19 "40s is not enough" report). Its
-  //   timeout message must NOT blame Supabase — the data side already
-  //   answered by then. The inner Gemini clock (handlers/ai.ts) stays 15s
-  //   below this budget, and this budget stays 15s below the platform cap.
+  // - 105s for the Club Assistant (admin/ai/*): this wrapper now only bounds
+  //   the PRE-STREAM phase (auth + snapshot + model discovery) — with
+  //   streaming (2026-12-19) the handler resolves as soon as the SSE stream
+  //   is created and the streamed answer has its own 280s abort inside
+  //   handlers/ai.ts, safely under the 300s platform cap. A slow AI phase
+  //   must NOT blame Supabase — the data side already answered by then.
   const DEFAULT_INVOCATION_TIMEOUT_MS = 8_500;
   const AI_INVOCATION_TIMEOUT_MS = 105_000;
   const DEFAULT_TIMEOUT_ERROR = {
@@ -130,6 +131,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     for (const [k, v] of Object.entries(result.headers)) res.setHeader(k, v);
   }
   res.status(result.status);
+  if (result.stream) {
+    // Streaming response (Club Assistant ask route): pipe the SSE byte stream
+    // straight through so thought summaries reach the browser live. The
+    // handler resolved long ago, so the withTimeout timer above is cleared.
+    res.setHeader('x-accel-buffering', 'no');
+    const nodeReadable = Readable.fromWeb(result.stream as any);
+    nodeReadable.on('error', () => {
+      try { res.end(); } catch { /* already closed */ }
+    });
+    // Plain pipe() does NOT destroy the source when the response dies (phone
+    // locked, tab closed) — destroy it ourselves so the Gemini pump stops
+    // burning time/quota after a disconnect.
+    res.on('close', () => {
+      if (!res.writableEnded) nodeReadable.destroy();
+    });
+    nodeReadable.pipe(res);
+    return;
+  }
   if (typeof result.body === 'string') {
     res.send(result.body);
   } else {
