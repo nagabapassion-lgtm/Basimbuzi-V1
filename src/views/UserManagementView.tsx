@@ -909,6 +909,16 @@ export const UserManagementView: React.FC = () => {
                     />
                     <span>Can Broadcast Messages to Members via Email (Brevo)</span>
                   </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(permissions.canUseAiAssistant)}
+                      onChange={(e) => setPermissions(p => ({ ...p, canUseAiAssistant: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Use the AI Club Assistant (read-only questions)</span>
+                  </label>
                 </div>
               </div>
               </>
@@ -1192,6 +1202,17 @@ export const UserManagementView: React.FC = () => {
                       className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
                     />
                     <span>Can Broadcast Messages to Members via Email (Brevo)</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editPermissions.canUseAiAssistant)}
+                      disabled={editingUser.role === 'OWNER'}
+                      onChange={(e) => setEditPermissions(p => ({ ...p, canUseAiAssistant: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+                    />
+                    <span>Can Use the AI Club Assistant (read-only questions)</span>
                   </label>
                 </div>
               </div>

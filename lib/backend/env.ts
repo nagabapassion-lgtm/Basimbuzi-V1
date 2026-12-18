@@ -37,6 +37,20 @@ export const env = {
     return clean(process.env.BREVO_SENDER_NAME) || 'SC Basimbuzi';
   },
 
+  // --- Club Assistant (read-only AI; feature-flagged by presence of the key) ---
+  // The owner creates a free Gemini API key in Google AI Studio
+  // (aistudio.google.com) and stores it in Vercel as GEMINI_API_KEY (enable it
+  // for BOTH Production and Preview). When absent, the Club Assistant tab
+  // answers with a polite "not configured yet" message and NOTHING else in
+  // the app changes. GEMINI_MODEL defaults to a stable flash model and can be
+  // overridden in Vercel if Google renames/retires it.
+  get GEMINI_API_KEY(): string {
+    return clean(process.env.GEMINI_API_KEY);
+  },
+  get GEMINI_MODEL(): string {
+    return clean(process.env.GEMINI_MODEL) || 'gemini-2.5-flash';
+  },
+
   // --- Email provider selection ---
   // PRIMARY = the Apps Script Gmail relay (emails leave the club's real Gmail
   // account, e.g. sc.basimbuzi1925@gmail.com — no third-party From rewriting).

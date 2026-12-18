@@ -342,6 +342,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       reports: 'Reports & Analytics',
       website: 'Club News & Website CMS',
       broadcast: 'Broadcast Messages',
+      assistant: 'Club Assistant',
       merch: 'Merchandise Orders',
       documents: 'Club Documents',
       squad: 'Squad Management',

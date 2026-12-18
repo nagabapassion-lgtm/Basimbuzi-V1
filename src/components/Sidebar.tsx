@@ -21,7 +21,8 @@ import {
   FolderOpen,
   Trophy,
   Briefcase,
-  Megaphone
+  Megaphone,
+  Sparkles
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -63,6 +64,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onOpenPublicS
     ['OWNER', 'ADMIN', 'PRESIDENT', 'VICE_PRESIDENT'].includes(role) ||
     Boolean(userPermissions.canViewExecSummary);
   const canBroadcast = isOwner || Boolean(userPermissions.canBroadcastMessages);
+  const canUseAssistant = isOwner || Boolean(userPermissions.canUseAiAssistant);
 
   // Lock background page scrolling when the sidebar is open on phone/desktop
   useEffect(() => {
@@ -85,7 +87,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onOpenPublicS
     onClose();
   };
 
-  const navItems: Array<{ tab: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }>; ownerOnly?: boolean; websiteOnly?: boolean; financeOnly?: boolean; settingsOnly?: boolean; merchOnly?: boolean; documentsOnly?: boolean; squadOnly?: boolean; execOnly?: boolean; broadcastOnly?: boolean; badge?: string }> = [
+  const navItems: Array<{ tab: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }>; ownerOnly?: boolean; websiteOnly?: boolean; financeOnly?: boolean; settingsOnly?: boolean; merchOnly?: boolean; documentsOnly?: boolean; squadOnly?: boolean; execOnly?: boolean; broadcastOnly?: boolean; assistantOnly?: boolean; badge?: string }> = [
     { tab: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, financeOnly: true },
     { tab: 'generate', label: 'Issue Receipt', icon: Receipt, financeOnly: true },
     { tab: 'transactions', label: 'Transaction Ledger', icon: ListOrdered, financeOnly: true },
@@ -97,6 +99,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onOpenPublicS
     { tab: 'exec', label: 'Executive Summary', icon: Briefcase, execOnly: true },
     { tab: 'website', label: 'Club News & Website', icon: Globe, websiteOnly: true },
     { tab: 'broadcast', label: 'Broadcast Messages', icon: Megaphone, broadcastOnly: true },
+    { tab: 'assistant', label: 'Club Assistant', icon: Sparkles, assistantOnly: true },
     { tab: 'users', label: 'Administrators', icon: Users, ownerOnly: true },
     { tab: 'audit', label: 'Audit Logs', icon: History, ownerOnly: true },
     { tab: 'settings', label: 'Settings & Appearance', icon: SettingsIcon, ownerOnly: true }
@@ -178,6 +181,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onOpenPublicS
             if (item.squadOnly && !canSeeSquad) return null;
             if (item.execOnly && !canSeeExec) return null;
             if (item.broadcastOnly && !canBroadcast) return null;
+            if (item.assistantOnly && !canUseAssistant) return null;
 
             const isActive = activeTab === item.tab;
             const Icon = item.icon;

@@ -227,47 +227,6 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
-### 2026-12-16 c — Moved the executive committee link below leadership cards
-- Did: replaced the “Tap a leader…” helper copy on About with a
-  “Meet the full executive committee” link and right arrow below both cards.
-  The cards remain clickable, and the link uses the existing in-app navigation.
-- Why: the owner wanted the full-roster link below the President and Vice
-  President cards.
-- Verified: `npm.cmd test` passed 82/82; `npm.cmd run build` passed; generated
-  router smoke checks passed 14/14; browser confirmed the link opens
-  `/committee`; `git diff --check` passed. `npm.cmd run lint` still reports
-  the known unrelated missing `../lib/backend/rate-limit` import in
-  `parked/security-hardening.test.ts`.
-- Deploy: frontend-only; no database or environment changes.
-- Next: review the updated About preview.
-
-### 2026-12-16 b — Matched About leadership cards to the portrait layout
-- Did: extracted the shared portrait-card UI into
-  `src/components/CommitteePortraitCard.tsx` and used it on both `/about` and
-  `/committee`. About now shows the President and Vice President in a
-  two-column row at all viewport widths; their short cards omit bios.
-- Why: the owner asked for the About page to use the same visual treatment and
-  keep both leaders side by side.
-- Verified: `npm.cmd test` passed 82/82; `npm.cmd run build` passed; generated
-  router smoke checks passed 14/14; `git diff --check` passed. `npm.cmd run
-  lint` still reports the known unrelated missing `../lib/backend/rate-limit`
-  import in `parked/security-hardening.test.ts`.
-- Deploy: frontend-only; no database or environment changes.
-- Next: review the paired leadership cards with real committee entries/photos.
-
-### 2026-12-16 — Restyled executive committee roster as portrait cards
-- Did: redesigned the `/committee` roster cards in
-  `src/views/public/CommitteePage.tsx` with a large rounded portrait panel,
-  initials fallback, and member name/position below it. Leadership cards
-  remain emphasized; committee members use a responsive multi-column grid.
-- Why: the owner shared a rough sketch of the desired committee-card layout.
-- Verified: `npm.cmd test` passed 82/82; `npm.cmd run build` passed; generated
-  router smoke checks passed 14/14; `git diff --check` passed. `npm.cmd run
-  lint` still reports the known unrelated missing `../lib/backend/rate-limit`
-  import in `parked/security-hardening.test.ts`.
-- Deploy: frontend-only; no database or environment changes.
-- Next: review the updated cards with real committee entries/photos.
-
 ### 2026-12-15 — Executive committee pages + Brevo member broadcasts (branch work, owner request)
 - Did (ALL built on the owner's "cool features" brief — deployed via a GitHub
   Desktop branch `cool-features`, see DEPLOY-NOTES.txt):
@@ -325,6 +284,44 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
   to self); consider a broadcast history panel if the owner wants to review
   past sends (currently audit-log only); pending: confirmation that the
   2026-12-14 b fix zip was pushed (production /news status recheck).
+
+### 2026-12-18 — Club Assistant Phase A: READ-ONLY Gemini AI (owner request, planned then approved same day)
+- Owner confirmed scope: Phase A ONLY (social-media studio = Phase B, deferred);
+  permission owner-only at first, grantable per user; the assistant may see
+  member NAMES and NUMBERS ("anything except privacy breaches") but can NEVER
+  edit. Matches the 2026-12-08 parked idea's guardrails.
+- Did: `lib/backend/handlers/ai.ts` — POST `admin/ai/ask` (route table +
+  router import). Design: server gathers a FIXED read-only snapshot (settings
+  org fields; members 13 real columns capped 1000; transactions 10 real
+  columns capped 1500 with computed inflow/outflow/net + top purposes; site
+  content fixtures/news/committee; merch_orders aggregate; ALL column lists
+  verified against supabase/schema.sql) → ONE Gemini generateContent call
+  (system instruction forbids edits/fabrication, UGX formatting, ≤300 words)
+  → answer back. NO grounding (club data only in Phase A). NO write path.
+  NEVER selects app_users / claim_token / password (unit-tested). Audit entry
+  AI_ASSISTANT_QUERY per question. Soft daily cap 30/user (in-memory,
+  best-effort; Gemini 429 → friendly message). Key/model: env GEMINI_API_KEY
+  + GEMINI_MODEL (default gemini-2.5-flash, verified current via web search;
+  free-tier RPD varies 25-1500 by model — handled via friendly 429s).
+- Frontend: `canUseAiAssistant` permission (src/types.ts UserPermissions +
+  both getDefaultPermissions mirrors, backend permissions.ts), ActiveTab
+  'assistant', Sidebar tab (Sparkles icon, assistantOnly gate), App case,
+  ClubAssistantView (examples chips, Ctrl+Enter, renderMarkdownLite answers,
+  thread in-memory only, restricted-state card), UserManagementView checkbox
+  in BOTH create+edit modals, AppContext document-title map entry.
+- Bugs caught during build: (1) aiAsk returned the requireStaff WRAPPER
+  (`{ok:false,response}`) instead of `.response` — smoke test 15 (401 probe)
+  caught it; (2) AppContext Record<ActiveTab,string> needed 'assistant'.
+  Tests: NEW scripts/test-club-assistant.ts 10/10 (incl. generalized
+  schema-column guard for members/transactions/merch_orders selects — the
+  members.member_id lesson), smoke now 15/15, broadcast 16/16, share-card
+  green, tsc only the known parked error.
+- Deploy: zip `basimbuzi-club-assistant.zip` (21 files; SUPERSET — also
+  carries the 2026-12-15 b broadcast fixes so the tree stays consistent
+  however the owner pushes). Key config in Vercel (Production AND Preview).
+  No SQL, no new tables.
+- Next: Phase B social-media studio once owner provides voice-pack posts +
+  Ntare Lions League data source; consider persisting answers/feedback later.
 
 ### 2026-12-15 b — LIVE FIX: broadcast send failed with "column members.member_id does not exist"
 - Symptom: on the owner's branch PREVIEW (they pushed the committee-broadcast

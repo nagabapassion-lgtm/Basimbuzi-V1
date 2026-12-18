@@ -45,6 +45,7 @@ import {
 } from './handlers/squad';
 import { execSummary } from './handlers/exec';
 import { broadcastPreview, broadcastSend } from './handlers/broadcast';
+import { aiAsk } from './handlers/ai';
 
 /**
  * Central API route table.
@@ -176,7 +177,10 @@ const routes: RouteDef[] = [
 
   // --- member broadcasts (Brevo-only pipeline; see handlers/broadcast.ts) ----
   { segments: ['admin', 'broadcast', 'preview'], handle: broadcastPreview },
-  { segments: ['admin', 'broadcast', 'send'], handle: broadcastSend }
+  { segments: ['admin', 'broadcast', 'send'], handle: broadcastSend },
+
+  // --- club assistant (READ-ONLY AI; see handlers/ai.ts) ----------------------
+  { segments: ['admin', 'ai', 'ask'], handle: aiAsk }
 ];
 
 export interface MatchedRoute {

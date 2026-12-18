@@ -17,6 +17,9 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canManageWebsite: true,
         // Broadcast is granted per user; the OWNER always has it.
         canBroadcastMessages: true,
+        // AI Club Assistant is granted per user; the OWNER always has it.
+        // READ-ONLY by design (see handlers/ai.ts).
+        canUseAiAssistant: true,
         canEditMembers: true,
         canApproveMerchPayments: true,
         canFulfilMerch: true,

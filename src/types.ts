@@ -35,6 +35,9 @@ export interface UserPermissions {
   /** Broadcast tab: send Brevo email blasts to many members at once
    *  (reserved for special club announcements — granted per user). */
   canBroadcastMessages?: boolean;
+  /** Club Assistant tab: ask READ-ONLY AI questions about club data
+   *  (granted per user; the assistant cannot change anything). */
+  canUseAiAssistant?: boolean;
 }
 
 export interface User {
@@ -283,7 +286,8 @@ export type ActiveTab =
   | 'sync'
   | 'settings'
   | 'audit'
-  | 'broadcast';
+  | 'broadcast'
+  | 'assistant';
 
 export type NewsCategory = 'Match Report' | 'Club Notice' | 'Community' | 'Academy' | 'Transfer';
 
@@ -713,6 +717,7 @@ export const getDefaultPermissions = (role: UserRole): UserPermissions => {
         canEditSettings: true,
         canManageWebsite: true,
         canBroadcastMessages: true,
+        canUseAiAssistant: true,
         canEditMembers: true,
         canApproveMerchPayments: true,
         canFulfilMerch: true,
