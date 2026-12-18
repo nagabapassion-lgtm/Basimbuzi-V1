@@ -227,47 +227,6 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
 
 ## 7. Session Log
 
-### 2026-12-16 c — Moved the executive committee link below leadership cards
-- Did: replaced the “Tap a leader…” helper copy on About with a
-  “Meet the full executive committee” link and right arrow below both cards.
-  The cards remain clickable, and the link uses the existing in-app navigation.
-- Why: the owner wanted the full-roster link below the President and Vice
-  President cards.
-- Verified: `npm.cmd test` passed 82/82; `npm.cmd run build` passed; generated
-  router smoke checks passed 14/14; browser confirmed the link opens
-  `/committee`; `git diff --check` passed. `npm.cmd run lint` still reports
-  the known unrelated missing `../lib/backend/rate-limit` import in
-  `parked/security-hardening.test.ts`.
-- Deploy: frontend-only; no database or environment changes.
-- Next: review the updated About preview.
-
-### 2026-12-16 b — Matched About leadership cards to the portrait layout
-- Did: extracted the shared portrait-card UI into
-  `src/components/CommitteePortraitCard.tsx` and used it on both `/about` and
-  `/committee`. About now shows the President and Vice President in a
-  two-column row at all viewport widths; their short cards omit bios.
-- Why: the owner asked for the About page to use the same visual treatment and
-  keep both leaders side by side.
-- Verified: `npm.cmd test` passed 82/82; `npm.cmd run build` passed; generated
-  router smoke checks passed 14/14; `git diff --check` passed. `npm.cmd run
-  lint` still reports the known unrelated missing `../lib/backend/rate-limit`
-  import in `parked/security-hardening.test.ts`.
-- Deploy: frontend-only; no database or environment changes.
-- Next: review the paired leadership cards with real committee entries/photos.
-
-### 2026-12-16 — Restyled executive committee roster as portrait cards
-- Did: redesigned the `/committee` roster cards in
-  `src/views/public/CommitteePage.tsx` with a large rounded portrait panel,
-  initials fallback, and member name/position below it. Leadership cards
-  remain emphasized; committee members use a responsive multi-column grid.
-- Why: the owner shared a rough sketch of the desired committee-card layout.
-- Verified: `npm.cmd test` passed 82/82; `npm.cmd run build` passed; generated
-  router smoke checks passed 14/14; `git diff --check` passed. `npm.cmd run
-  lint` still reports the known unrelated missing `../lib/backend/rate-limit`
-  import in `parked/security-hardening.test.ts`.
-- Deploy: frontend-only; no database or environment changes.
-- Next: review the updated cards with real committee entries/photos.
-
 ### 2026-12-15 — Executive committee pages + Brevo member broadcasts (branch work, owner request)
 - Did (ALL built on the owner's "cool features" brief — deployed via a GitHub
   Desktop branch `cool-features`, see DEPLOY-NOTES.txt):
@@ -325,6 +284,109 @@ logged to `audit_log` (EMAIL_SENT / EMAIL_FAILED) and `email_status` is set
   to self); consider a broadcast history panel if the owner wants to review
   past sends (currently audit-log only); pending: confirmation that the
   2026-12-14 b fix zip was pushed (production /news status recheck).
+
+### 2026-12-19 (later) — Assistant upgraded to STREAMING: live thoughts, slimmer snapshot, ~4½-min limit (owner request)
+- Owner, after the 90s fix was live and STILL timed out once: asked for (1)
+  optimisation so it replies faster, (2) an even longer limit, (3) to SEE the
+  thought process. All three shipped.
+- Streaming: `aiAsk` now opens Gemini `:streamGenerateContent?alt=sse` and
+  returns a `ReadableStream` in HandlerResult (NEW optional `stream` field in
+  lib/backend/types.ts). vercel-entry pipes it with `Readable.fromWeb` +
+  `res.on('close')` destroy (no wasted pump after a phone disconnect). Events
+  normalized to `{type:'status'|'thought'|'answer'|'done'|'error'}`; thought
+  summaries enabled via thinkingConfig `{thinkingLevel:'low',includeThoughts:
+  true}` (think-related 400s still retry without the config; regex widened to
+  /think/i). Usage + audit now recorded when a non-empty answer finishes
+  streaming. Abort chain: overall 280s (GEMINI_TIMEOUT_MS) < 300s vercel.json
+  maxDuration (schema-validated) with a 120s idle watchdog (AI_STREAM_IDLE_MS).
+  The 105s wrapper now only bounds the pre-stream phase (auth+snapshot+
+  discovery) — the handler resolves as soon as the stream is created.
+- Faster: snapshot slimmed — compactMemberLine (12 labelled fields → short
+  form, zero/empty omitted, profile_status dropped; paid members shrink to
+  one short line), top-10 largest inflows pre-computed for "biggest
+  contributions" questions, MAX_SNAPSHOT_CHARS 140000 → 90000. Same DB rows
+  and .select() columns (schema guard unchanged).
+- Frontend: ClubAssistantView rewritten to read the SSE stream (fetch +
+  getReader, JSON content-type fallback for error replies). Live "Thought
+  process (live)" panel with auto-scroll while busy; each answer card gains
+  a collapsible "Show thought process" section; AUTH_TOKEN_STORAGE_KEY
+  bearer header replicated from apiFetch.
+- Tests: assistant suite now 20/20 — #16 rewritten for the streaming budget
+  chain, #18 extractPartsFromChunk thought/answer separation, #19
+  compactMemberLine compression guarantees, #20 SSE wire contract (view must
+  handle every event type the handler sends + sample wire parse). smoke
+  15/15, broadcast 16/16, share-card green, tsc only the parked error.
+- Files: lib/backend/handlers/ai.ts, lib/backend/vercel-entry.ts,
+  lib/backend/types.ts, vercel.json, src/views/ClubAssistantView.tsx,
+  scripts/test-club-assistant.ts, api/router.js(+map). Deploy: zip
+  `basimbuzi-assistant-streaming.zip`.
+
+### 2026-12-19 — AI answer timeout raised 40s→90s + sidebar first-tap bounce fixed (owner reports)
+- Owner: "time is still not enough" (screenshot = the 504 'did not respond in
+  time' message) and "for the two latest features (assistant and broadcast),
+  their sidebar tabs don't work on the 1st tap — works on the 2nd try".
+- Timeout root cause: THREE stacked ceilings — vercel.json maxDuration 60s,
+  vercel-entry AI wrapper 55s, ai.ts Gemini clock 40s. Gemini 3 thinking +
+  free-tier queuing legitimately exceed 40s. Raised to a consistent chain:
+  Gemini GEMINI_TIMEOUT_MS 90s (now exported) < AI_INVOCATION_TIMEOUT_MS
+  105s < vercel.json maxDuration 120s (validated against the official Vercel
+  schema; Vercel Fluid default allows up to 300s, so 120s is safe on Hobby).
+  ClubAssistantView got a "may take up to ~1.5 minutes" waiting note.
+- First-tap root cause: TAB_HASH_MAP (AppContext) had NO 'broadcast'/'assistant'
+  entries → setActiveTab wrote #/assistant, the hashchange handler read it
+  back, did not recognize it, and reset the tab to dashboard (bounce); second
+  tap worked only because the hash was already set and no hashchange fired.
+  Fix: map + getTabFromHash moved to NEW src/tabHash.ts with broadcast/
+  broadcasts/messages → broadcast, assistant/ai → assistant (also fixes
+  browser refresh on those tabs). Regression guards added to
+  scripts/test-club-assistant.ts: check 16 (timeout chain 10s margins) and
+  check 17 (every ActiveTab value must exist in TAB_HASH_MAP) — now 17/17.
+- Files: src/tabHash.ts (NEW), src/context/AppContext.tsx, lib/backend/
+  handlers/ai.ts, lib/backend/vercel-entry.ts, vercel.json, src/views/
+  ClubAssistantView.tsx, scripts/test-club-assistant.ts, api/router.js(+map).
+  Suites: assistant 17/17, smoke 15/15, broadcast 16/16, share-card green,
+  tsc only the known parked error. Deploy: zip `basimbuzi-timeout-tabs-fix.zip`.
+
+### 2026-12-18 — Club Assistant Phase A: READ-ONLY Gemini AI (owner request, planned then approved same day)
+- Owner confirmed scope: Phase A ONLY (social-media studio = Phase B, deferred);
+  permission owner-only at first, grantable per user; the assistant may see
+  member NAMES and NUMBERS ("anything except privacy breaches") but can NEVER
+  edit. Matches the 2026-12-08 parked idea's guardrails.
+- Did: `lib/backend/handlers/ai.ts` — POST `admin/ai/ask` (route table +
+  router import). Design: server gathers a FIXED read-only snapshot (settings
+  org fields; members 13 real columns capped 1000; transactions 10 real
+  columns capped 1500 with computed inflow/outflow/net + top purposes; site
+  content fixtures/news/committee; merch_orders aggregate; ALL column lists
+  verified against supabase/schema.sql) → ONE Gemini generateContent call
+  (system instruction forbids edits/fabrication, UGX formatting, ≤300 words)
+  → answer back. NO grounding (club data only in Phase A). NO write path.
+  NEVER selects app_users / claim_token / password (unit-tested). Audit entry
+  AI_ASSISTANT_QUERY per question. Soft daily cap 15/user (Google free tier is
+  ~20 generateContent RPD on flash models per the owner's 2026-12-18 AI Studio
+  quota table). Model picked automatically per key: ListModels discovery
+  (cached ~6h) scored by scoreGeminiModelName (newest non-preview flash wins;
+  tts/image/embedding/live/gemma/pro filtered) + GEMINI_MODEL_CHAIN fallback +
+  per-candidate 404 skip. Lesson 2026-12-18: hardcoded gemini-2.5-flash 404'd
+  for new keys after Google retired it. GEMINI_MODEL env = optional override.
+- Frontend: `canUseAiAssistant` permission (src/types.ts UserPermissions +
+  both getDefaultPermissions mirrors, backend permissions.ts), ActiveTab
+  'assistant', Sidebar tab (Sparkles icon, assistantOnly gate), App case,
+  ClubAssistantView (examples chips, Ctrl+Enter, renderMarkdownLite answers,
+  thread in-memory only, restricted-state card), UserManagementView checkbox
+  in BOTH create+edit modals, AppContext document-title map entry.
+- Bugs caught during build: (1) aiAsk returned the requireStaff WRAPPER
+  (`{ok:false,response}`) instead of `.response` — smoke test 15 (401 probe)
+  caught it; (2) AppContext Record<ActiveTab,string> needed 'assistant'.
+  Tests: NEW scripts/test-club-assistant.ts 10/10 (incl. generalized
+  schema-column guard for members/transactions/merch_orders selects — the
+  members.member_id lesson), smoke now 15/15, broadcast 16/16, share-card
+  green, tsc only the known parked error.
+- Deploy: zip `basimbuzi-club-assistant.zip` (21 files; SUPERSET — also
+  carries the 2026-12-15 b broadcast fixes so the tree stays consistent
+  however the owner pushes). Key config in Vercel (Production AND Preview).
+  No SQL, no new tables.
+- Next: Phase B social-media studio once owner provides voice-pack posts +
+  Ntare Lions League data source; consider persisting answers/feedback later.
 
 ### 2026-12-15 b — LIVE FIX: broadcast send failed with "column members.member_id does not exist"
 - Symptom: on the owner's branch PREVIEW (they pushed the committee-broadcast

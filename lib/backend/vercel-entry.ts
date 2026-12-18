@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { Readable } from 'node:stream';
 import { routeApiRequest } from './router';
 import type { HandlerCtx, HandlerResult } from './types';
 
@@ -22,24 +23,42 @@ import type { HandlerCtx, HandlerResult } from './types';
  */
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
-  // Vercel kills an invocation that exceeds the plan timeout (10s on Hobby) and
-  // shows the visitor an opaque FUNCTION_INVOCATION_FAILED page. We answer
-  // ourselves just before that, so the cause stays visible in JSON.
-  const INVOCATION_TIMEOUT_MS = 8_500;
-  const withTimeout = (work: Promise<HandlerResult>): Promise<HandlerResult> =>
+  // Vercel kills an invocation that exceeds maxDuration (300s via vercel.json
+  // "functions") and shows the visitor an opaque FUNCTION_INVOCATION_FAILED
+  // page. We answer ourselves just before that, so the cause stays visible
+  // in JSON.
+  //
+  // Two budgets:
+  // - 8.5s for normal routes: a healthy DB answers in well under a second,
+  //   so anything longer is a real outage (bad Supabase env / paused
+  //   project) and the message below names it.
+  // - 105s for the Club Assistant (admin/ai/*): this wrapper now only bounds
+  //   the PRE-STREAM phase (auth + snapshot + model discovery) — with
+  //   streaming (2026-12-19) the handler resolves as soon as the SSE stream
+  //   is created and the streamed answer has its own 280s abort inside
+  //   handlers/ai.ts, safely under the 300s platform cap. A slow AI phase
+  //   must NOT blame Supabase — the data side already answered by then.
+  const DEFAULT_INVOCATION_TIMEOUT_MS = 8_500;
+  const AI_INVOCATION_TIMEOUT_MS = 105_000;
+  const DEFAULT_TIMEOUT_ERROR = {
+    status: 503,
+    body: {
+      success: false,
+      error:
+        'The request took too long. Check SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY in Vercel → Settings → Environment Variables, and that the Supabase project is active (not paused).'
+    }
+  } as HandlerResult;
+  const AI_TIMEOUT_ERROR = {
+    status: 504,
+    body: {
+      success: false,
+      error:
+        'The AI took too long to answer this time and was stopped. Please try again — shorter, more specific questions usually answer much faster.'
+    }
+  } as HandlerResult;
+  const withTimeout = (work: Promise<HandlerResult>, budgetMs: number, timeoutResult: HandlerResult): Promise<HandlerResult> =>
     new Promise<HandlerResult>(resolve => {
-      const timer = setTimeout(
-        () =>
-          resolve({
-            status: 503,
-            body: {
-              success: false,
-              error:
-                'The request took too long. Check SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY in Vercel → Settings → Environment Variables, and that the Supabase project is active (not paused).'
-            }
-          }),
-        INVOCATION_TIMEOUT_MS
-      );
+      const timer = setTimeout(() => resolve(timeoutResult), budgetMs);
       work.then(
         r => {
           clearTimeout(timer);
@@ -94,8 +113,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   };
 
   let result: HandlerResult;
+  const isAiRoute = /^admin\/ai(\/|$)/i.test(apiPath);
   try {
-    result = await withTimeout(routeApiRequest(apiPath, ctx));
+    result = await withTimeout(
+      routeApiRequest(apiPath, ctx),
+      isAiRoute ? AI_INVOCATION_TIMEOUT_MS : DEFAULT_INVOCATION_TIMEOUT_MS,
+      isAiRoute ? AI_TIMEOUT_ERROR : DEFAULT_TIMEOUT_ERROR
+    );
   } catch (err) {
     result = {
       status: 500,
@@ -107,6 +131,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     for (const [k, v] of Object.entries(result.headers)) res.setHeader(k, v);
   }
   res.status(result.status);
+  if (result.stream) {
+    // Streaming response (Club Assistant ask route): pipe the SSE byte stream
+    // straight through so thought summaries reach the browser live. The
+    // handler resolved long ago, so the withTimeout timer above is cleared.
+    res.setHeader('x-accel-buffering', 'no');
+    const nodeReadable = Readable.fromWeb(result.stream as any);
+    nodeReadable.on('error', () => {
+      try { res.end(); } catch { /* already closed */ }
+    });
+    // Plain pipe() does NOT destroy the source when the response dies (phone
+    // locked, tab closed) — destroy it ourselves so the Gemini pump stops
+    // burning time/quota after a disconnect.
+    res.on('close', () => {
+      if (!res.writableEnded) nodeReadable.destroy();
+    });
+    nodeReadable.pipe(res);
+    return;
+  }
   if (typeof result.body === 'string') {
     res.send(result.body);
   } else {

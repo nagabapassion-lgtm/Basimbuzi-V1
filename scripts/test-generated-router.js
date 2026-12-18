@@ -3,7 +3,7 @@
  * Smoke test for the GENERATED bundle api/router.js — the file Vercel actually
  * runs (Golden rule #1 in AGENTS.md). Run after every `npm run build`:
  *
- *   node scripts/test-generated-router.js   →  14/14 must pass
+ *   node scripts/test-generated-router.js   →  15/15 must pass
  *
  * Hermetic: no database is contacted. Every probe exercises the real bundled
  * handler end-to-end (URL parsing, _route rewrite path, routing table, auth
@@ -170,6 +170,12 @@ const assert = require('node:assert');
     const content = res.body && res.body.data && res.body.data.content;
     assert.ok(content, 'public-site payload must contain data.content');
     assert.ok(Array.isArray(content.committee), 'content.committee must be an array');
+  });
+
+  await check('15. POST /api/admin/ai/ask without a staff token is rejected before anything else', async () => {
+    const res = await call('POST', 'https://localhost/api/admin/ai/ask', { question: 'How much did we collect?' });
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.body.success, false);
   });
 
   const passed = results.filter(r => r.ok).length;
