@@ -22,24 +22,39 @@ import type { HandlerCtx, HandlerResult } from './types';
  */
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
-  // Vercel kills an invocation that exceeds the plan timeout (10s on Hobby) and
-  // shows the visitor an opaque FUNCTION_INVOCATION_FAILED page. We answer
-  // ourselves just before that, so the cause stays visible in JSON.
-  const INVOCATION_TIMEOUT_MS = 8_500;
-  const withTimeout = (work: Promise<HandlerResult>): Promise<HandlerResult> =>
+  // Vercel kills an invocation that exceeds maxDuration (60s via vercel.json
+  // "functions") and shows the visitor an opaque FUNCTION_INVOCATION_FAILED
+  // page. We answer ourselves just before that, so the cause stays visible
+  // in JSON.
+  //
+  // Two budgets:
+  // - 8.5s for normal routes: a healthy DB answers in well under a second,
+  //   so anything longer is a real outage (bad Supabase env / paused
+  //   project) and the message below names it.
+  // - 55s for the Club Assistant (admin/ai/*): a reasoning model can
+  //   legitimately need 10-40s to answer one question. Its timeout message
+  //   must NOT blame Supabase — the data side already answered by then.
+  const DEFAULT_INVOCATION_TIMEOUT_MS = 8_500;
+  const AI_INVOCATION_TIMEOUT_MS = 55_000;
+  const DEFAULT_TIMEOUT_ERROR = {
+    status: 503,
+    body: {
+      success: false,
+      error:
+        'The request took too long. Check SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY in Vercel → Settings → Environment Variables, and that the Supabase project is active (not paused).'
+    }
+  } as HandlerResult;
+  const AI_TIMEOUT_ERROR = {
+    status: 504,
+    body: {
+      success: false,
+      error:
+        'The AI took too long to answer this time and was stopped. Please try again — shorter, more specific questions usually answer much faster.'
+    }
+  } as HandlerResult;
+  const withTimeout = (work: Promise<HandlerResult>, budgetMs: number, timeoutResult: HandlerResult): Promise<HandlerResult> =>
     new Promise<HandlerResult>(resolve => {
-      const timer = setTimeout(
-        () =>
-          resolve({
-            status: 503,
-            body: {
-              success: false,
-              error:
-                'The request took too long. Check SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY in Vercel → Settings → Environment Variables, and that the Supabase project is active (not paused).'
-            }
-          }),
-        INVOCATION_TIMEOUT_MS
-      );
+      const timer = setTimeout(() => resolve(timeoutResult), budgetMs);
       work.then(
         r => {
           clearTimeout(timer);
@@ -94,8 +109,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   };
 
   let result: HandlerResult;
+  const isAiRoute = /^admin\/ai(\/|$)/i.test(apiPath);
   try {
-    result = await withTimeout(routeApiRequest(apiPath, ctx));
+    result = await withTimeout(
+      routeApiRequest(apiPath, ctx),
+      isAiRoute ? AI_INVOCATION_TIMEOUT_MS : DEFAULT_INVOCATION_TIMEOUT_MS,
+      isAiRoute ? AI_TIMEOUT_ERROR : DEFAULT_TIMEOUT_ERROR
+    );
   } catch (err) {
     result = {
       status: 500,

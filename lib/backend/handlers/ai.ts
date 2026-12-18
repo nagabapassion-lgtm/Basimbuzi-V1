@@ -27,7 +27,10 @@ import type { HandlerCtx, HandlerResult, StaffUser } from '../types';
 import { env } from '../env';
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
-const GEMINI_TIMEOUT_MS = 25000;
+// Generation window for ONE question. The Vercel wrapper gives AI routes
+// 55s total (see vercel-entry.ts); snapshot + model discovery happen BEFORE
+// this clock starts, so 40s never overruns the wrapper.
+const GEMINI_TIMEOUT_MS = 40_000;
 // Google's free tier allows ~20 generateContent requests per day for the
 // current flash models (owner's AI Studio quota table, 2026-12-18). The app
 // cap stays safely below that so the owner never meets Google's raw 429.
@@ -249,6 +252,37 @@ export const buildAssistantPrompt = (question: string, snapshotText: string): As
   ].join('\n'),
   user: `${snapshotText}\n\nQUESTION: ${question}`
 });
+
+// ---------------------------------------------------------------------------
+// Generation config
+// ---------------------------------------------------------------------------
+/** Config safe for every model (no reasoning control). */
+const baseGenerationConfig = (): Record<string, unknown> => ({
+  temperature: 0.4,
+  // Gemini 3 models always "think", and thinking tokens count against
+  // maxOutputTokens — a small budget could be eaten by reasoning alone and
+  // come back empty. 16384 leaves room for both.
+  maxOutputTokens: 16384
+});
+
+/**
+ * Gemini 3+ models do internal "thinking" before answering, which costs
+ * seconds. The snapshot already contains pre-computed totals (inflow,
+ * outflow, net, per-member contributed), so deep reasoning is wasted time —
+ * request LOW. If the API rejects the field for this model, aiAsk retries
+ * the same model once WITHOUT it (the unit of truth is Google's own error).
+ */
+export const generationConfigFor = (
+  model: string
+): { config: Record<string, unknown>; usesThinking: boolean } => {
+  if (!/^gemini-([3-9]|1\d)/i.test(model)) {
+    return { config: baseGenerationConfig(), usesThinking: false };
+  }
+  return {
+    config: { ...baseGenerationConfig(), thinkingConfig: { thinkingLevel: 'low' } },
+    usesThinking: true
+  };
+};
 
 // ---------------------------------------------------------------------------
 // Snapshot builder — every column below EXISTS in supabase/schema.sql.
@@ -495,26 +529,32 @@ export const aiAsk = async (ctx: HandlerCtx): Promise<HandlerResult> => {
     let lastStatus = 0;
     let saw404 = false;
     try {
+      const postGenerate = (model: string, generationConfig: Record<string, unknown>): Promise<Response> =>
+        fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-goog-api-key': env.GEMINI_API_KEY
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: prompt.system }] },
+            contents: [{ role: 'user', parts: [{ text: prompt.user }] }],
+            generationConfig
+          }),
+          signal: controller.signal
+        });
+
       for (const model of candidates) {
-        const attempt = await fetch(
-          `${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`,
-          {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'x-goog-api-key': env.GEMINI_API_KEY
-            },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: prompt.system }] },
-              contents: [{ role: 'user', parts: [{ text: prompt.user }] }],
-              // Gemini 3 models always "think", and thinking tokens count
-              // against maxOutputTokens — 2048 could be eaten by reasoning
-              // alone and come back empty. 16384 leaves room for both.
-              generationConfig: { temperature: 0.4, maxOutputTokens: 16384 }
-            }),
-            signal: controller.signal
+        const { config, usesThinking } = generationConfigFor(model);
+        let attempt = await postGenerate(model, config);
+        if (attempt.status === 400 && usesThinking) {
+          // thinkingLevel rejected for this model? Retry the same model
+          // without any reasoning control (older API surfaces).
+          const info = await attempt.clone().json().catch(() => null);
+          if (/thinking/i.test(String(info?.error?.message || ''))) {
+            attempt = await postGenerate(model, baseGenerationConfig());
           }
-        );
+        }
         lastStatus = attempt.status;
         if (attempt.status === 404) {
           // This model was retired or is unknown to the key — try the next.

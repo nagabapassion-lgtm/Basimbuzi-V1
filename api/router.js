@@ -7639,7 +7639,7 @@ init_db();
 init_auth();
 init_env();
 var GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models";
-var GEMINI_TIMEOUT_MS = 25e3;
+var GEMINI_TIMEOUT_MS = 4e4;
 var AI_DAILY_LIMIT = 15;
 var MAX_MEMBERS_ROWS = 1e3;
 var MAX_TRANSACTION_ROWS = 1500;
@@ -7788,6 +7788,22 @@ var buildAssistantPrompt = (question, snapshotText) => ({
 
 QUESTION: ${question}`
 });
+var baseGenerationConfig = () => ({
+  temperature: 0.4,
+  // Gemini 3 models always "think", and thinking tokens count against
+  // maxOutputTokens — a small budget could be eaten by reasoning alone and
+  // come back empty. 16384 leaves room for both.
+  maxOutputTokens: 16384
+});
+var generationConfigFor = (model) => {
+  if (!/^gemini-([3-9]|1\d)/i.test(model)) {
+    return { config: baseGenerationConfig(), usesThinking: false };
+  }
+  return {
+    config: { ...baseGenerationConfig(), thinkingConfig: { thinkingLevel: "low" } },
+    usesThinking: true
+  };
+};
 var buildClubSnapshot = async () => {
   const db2 = getDb();
   const [settings, membersRes, txRes, content, ordersRes] = await Promise.all([
@@ -7968,26 +7984,28 @@ var aiAsk = async (ctx) => {
     let lastStatus = 0;
     let saw404 = false;
     try {
+      const postGenerate = (model, generationConfig) => fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": env.GEMINI_API_KEY
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: prompt.system }] },
+          contents: [{ role: "user", parts: [{ text: prompt.user }] }],
+          generationConfig
+        }),
+        signal: controller.signal
+      });
       for (const model of candidates) {
-        const attempt = await fetch(
-          `${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`,
-          {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              "x-goog-api-key": env.GEMINI_API_KEY
-            },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: prompt.system }] },
-              contents: [{ role: "user", parts: [{ text: prompt.user }] }],
-              // Gemini 3 models always "think", and thinking tokens count
-              // against maxOutputTokens — 2048 could be eaten by reasoning
-              // alone and come back empty. 16384 leaves room for both.
-              generationConfig: { temperature: 0.4, maxOutputTokens: 16384 }
-            }),
-            signal: controller.signal
+        const { config, usesThinking } = generationConfigFor(model);
+        let attempt = await postGenerate(model, config);
+        if (attempt.status === 400 && usesThinking) {
+          const info = await attempt.clone().json().catch(() => null);
+          if (/thinking/i.test(String(info?.error?.message || ""))) {
+            attempt = await postGenerate(model, baseGenerationConfig());
           }
-        );
+        }
         lastStatus = attempt.status;
         if (attempt.status === 404) {
           saw404 = true;
@@ -8209,18 +8227,24 @@ var routeApiRequest = async (apiPath, ctx) => {
 
 // lib/backend/vercel-entry.ts
 async function handler(req, res) {
-  const INVOCATION_TIMEOUT_MS = 8500;
-  const withTimeout = (work) => new Promise((resolve) => {
-    const timer = setTimeout(
-      () => resolve({
-        status: 503,
-        body: {
-          success: false,
-          error: "The request took too long. Check SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY in Vercel \u2192 Settings \u2192 Environment Variables, and that the Supabase project is active (not paused)."
-        }
-      }),
-      INVOCATION_TIMEOUT_MS
-    );
+  const DEFAULT_INVOCATION_TIMEOUT_MS = 8500;
+  const AI_INVOCATION_TIMEOUT_MS = 55e3;
+  const DEFAULT_TIMEOUT_ERROR = {
+    status: 503,
+    body: {
+      success: false,
+      error: "The request took too long. Check SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY in Vercel \u2192 Settings \u2192 Environment Variables, and that the Supabase project is active (not paused)."
+    }
+  };
+  const AI_TIMEOUT_ERROR = {
+    status: 504,
+    body: {
+      success: false,
+      error: "The AI took too long to answer this time and was stopped. Please try again \u2014 shorter, more specific questions usually answer much faster."
+    }
+  };
+  const withTimeout = (work, budgetMs, timeoutResult) => new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(timeoutResult), budgetMs);
     work.then(
       (r) => {
         clearTimeout(timer);
@@ -8261,8 +8285,13 @@ async function handler(req, res) {
     body: req.body
   };
   let result;
+  const isAiRoute = /^admin\/ai(\/|$)/i.test(apiPath);
   try {
-    result = await withTimeout(routeApiRequest(apiPath, ctx));
+    result = await withTimeout(
+      routeApiRequest(apiPath, ctx),
+      isAiRoute ? AI_INVOCATION_TIMEOUT_MS : DEFAULT_INVOCATION_TIMEOUT_MS,
+      isAiRoute ? AI_TIMEOUT_ERROR : DEFAULT_TIMEOUT_ERROR
+    );
   } catch (err) {
     result = {
       status: 500,
